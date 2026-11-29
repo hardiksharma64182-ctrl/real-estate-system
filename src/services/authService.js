@@ -148,7 +148,7 @@ export const authService = {
    * Passwordless Email OTP: Request 6-digit login code via secure Edge Function
    * Never calls signInWithOtp() directly from the browser.
    */
-  async sendOwnerOtp(email) {
+  async sendPortalOtp(portal, email, metadata = null) {
     const cleanEmail = email.trim().toLowerCase();
     const supabase = getSupabaseClient();
 
@@ -156,8 +156,8 @@ export const authService = {
       throw new Error('Supabase is not configured. Please try again later.');
     }
 
-    const { data, error: invokeErr } = await supabase.functions.invoke('send-owner-otp', {
-      body: { email: cleanEmail },
+    const { data, error: invokeErr } = await supabase.functions.invoke('send-portal-otp', {
+      body: { portal, email: cleanEmail, ...(metadata ? { metadata } : {}) },
     });
 
     if (invokeErr) {
@@ -171,14 +171,15 @@ export const authService = {
       email: cleanEmail,
       message:
         data?.message ||
-        'If this email is registered as a Property Owner, a 6-digit verification code has been sent.',
+        'If this email is eligible for this portal, a 6-digit verification code has been sent.',
     };
   },
 
   /**
-   * Passwordless Email OTP: Verify 6-digit code and establish authenticated Owner session
+   * Passwordless Email OTP: Verify 6-digit code server-side, establish session,
+   * and validate/activate the portal-specific profile.
    */
-  async verifyOwnerOtp(email, token) {
+  async verifyPortalOtp(portal, email, token, registrationData = null) {
     const cleanEmail = email.trim().toLowerCase();
     const cleanToken = token.trim();
 
@@ -188,61 +189,85 @@ export const authService = {
 
     const supabase = getSupabaseClient();
     if (!supabase) {
+      localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error('Supabase is not configured. Please try again later.');
     }
 
-    const { data: verifyData, error: verifyErr } = await supabase.auth.verifyOtp({
-      email: cleanEmail,
-      token: cleanToken,
-      type: 'email',
-    });
+    const { data: verifyData, error: verifyErr } = await supabase.functions.invoke(
+      'verify-portal-otp',
+      {
+        body: { portal, email: cleanEmail, token: cleanToken },
+      }
+    );
 
     if (verifyErr) {
-      throw new Error(verifyErr.message || 'Invalid or expired verification code.');
+      localStorage.removeItem(CURRENT_USER_KEY);
+      let errMsg = 'Invalid or expired verification code.';
+      try {
+        const ctxBody = await verifyErr.context?.json?.();
+        if (ctxBody?.error) errMsg = ctxBody.error;
+      } catch {
+        if (verifyErr.message) errMsg = verifyErr.message;
+      }
+      throw new Error(errMsg);
     }
 
-    if (!verifyData?.user) {
+    if (!verifyData?.session?.access_token || !verifyData?.session?.refresh_token) {
+      localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error('Verification failed: no user session returned.');
     }
 
-    // Link verified Auth user to their Admin-registered public.owners record (fail closed on any RPC error)
-    const { data: synced, error: syncErr } = await supabase.rpc('sync_verified_owner_profile');
-    if (syncErr) {
+    const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
+      access_token: verifyData.session.access_token,
+      refresh_token: verifyData.session.refresh_token,
+    });
+
+    if (sessionErr || !sessionData?.user) {
       await supabase.auth.signOut();
-      throw new Error(syncErr.message || 'Could not link your verified owner profile.');
+      localStorage.removeItem(CURRENT_USER_KEY);
+      throw new Error(sessionErr?.message || 'Could not establish verified session.');
     }
 
-    if (!synced) {
+    const { data: synced, error: syncErr } = await supabase.rpc('sync_verified_portal_profile', {
+      p_portal: portal,
+      p_name: registrationData?.name || null,
+      p_phone: registrationData?.phone || null,
+      p_address: registrationData?.address || null,
+      p_budget_range: registrationData?.budget_range || null,
+    });
+
+    if (syncErr || !synced) {
       await supabase.auth.signOut();
+      localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error(
-        'Access Denied: This email is not linked to a registered Property Owner account.'
+        syncErr?.message ||
+          `Access Denied: This email is not authorized for the ${portal} portal.`
       );
     }
 
     const { profile, error: profileErr } = await this._fetchProfile(
       supabase,
-      verifyData.user.id
+      sessionData.user.id
     );
 
-    if (profileErr || !profile) {
+    if (
+      profileErr ||
+      !profile ||
+      profile.role !== portal ||
+      (portal === 'owner' && !profile.owner_id)
+    ) {
       await supabase.auth.signOut();
+      localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error(
-        'Could not verify your owner profile. Please contact the administrator.'
-      );
-    }
-
-    if (profile.role !== 'owner' || !profile.owner_id) {
-      await supabase.auth.signOut();
-      throw new Error(
-        'Access Denied: This email is not linked to a registered Property Owner account.'
+        `Access Denied: Account role is not authorized for the ${portal} portal.`
       );
     }
 
     const authenticatedUser = {
-      id: verifyData.user.id,
-      email: verifyData.user.email,
-      name: profile.name || verifyData.user.email.split('@')[0],
-      role: 'owner',
+      id: sessionData.user.id,
+      email: sessionData.user.email,
+      name: profile.name || sessionData.user.email.split('@')[0],
+      role: profile.role,
       avatar:
         profile.avatar ||
         'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
@@ -250,13 +275,27 @@ export const authService = {
       title: profile.title || '',
       address: profile.address || '',
       budget_range: profile.budget_range || '$1M - $3M',
-      agent_id: null,
+      agent_id: profile.agent_id || null,
       customer_id: profile.customer_id || null,
-      owner_id: profile.owner_id,
+      owner_id: profile.owner_id || null,
     };
 
     localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(authenticatedUser));
     return authenticatedUser;
+  },
+
+  /**
+   * Passwordless Email OTP: Request 6-digit login code for Owner portal
+   */
+  async sendOwnerOtp(email) {
+    return this.sendPortalOtp('owner', email);
+  },
+
+  /**
+   * Passwordless Email OTP: Verify 6-digit code and establish authenticated Owner session
+   */
+  async verifyOwnerOtp(email, token) {
+    return this.verifyPortalOtp('owner', email, token);
   },
 
   /**
