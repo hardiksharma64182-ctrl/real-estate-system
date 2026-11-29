@@ -42,11 +42,10 @@ export const SupabaseSettingsModal = () => {
         throw new Error('Supabase is not configured. Please configure your database first.');
       }
 
-      const [properties, owners, agents, customers, bookings] =
+      const [properties, owners, customers, bookings] =
         await Promise.all([
           dataService.getProperties(),
           dataService.getOwners(),
-          dataService.getAgents(),
           dataService.getCustomers(),
           dataService.getBookings(),
         ]);
@@ -54,7 +53,6 @@ export const SupabaseSettingsModal = () => {
       const backup = {
         properties,
         owners,
-        agents,
         customers,
         bookings,
         exported_at: new Date().toISOString(),

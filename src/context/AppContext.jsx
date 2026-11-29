@@ -119,21 +119,25 @@ export const AppProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Fetch all collections
+  // Fetch collections strictly according to authenticated role (avoids 403 Forbidden & 404 agent queries)
   const refreshData = useCallback(async () => {
+    if (isAuthLoading) return;
     setIsLoading(true);
     try {
-      const [propsData, ownersData, agentsData, custsData, booksData] = await Promise.all([
+      const role = currentUser?.role || null;
+      const isAdmin = role === 'admin';
+      const isAuthenticated = Boolean(currentUser?.id);
+
+      const [propsData, ownersData, custsData, booksData] = await Promise.all([
         dataService.getProperties(),
-        dataService.getOwners(),
-        dataService.getAgents(),
-        dataService.getCustomers(),
-        dataService.getBookings(),
+        isAdmin ? dataService.getOwners() : dataService.getPublicOwners(),
+        isAdmin ? dataService.getCustomers() : Promise.resolve([]),
+        isAuthenticated ? dataService.getBookings() : Promise.resolve([]),
       ]);
 
       setProperties(propsData || []);
       setOwners(ownersData || []);
-      setAgents(agentsData || []);
+      setAgents([]);
       setCustomers(custsData || []);
       setBookings(booksData || []);
     } catch (err) {
@@ -141,12 +145,12 @@ export const AppProvider = ({ children }) => {
       addToast({
         type: 'error',
         title: 'Error Loading Data',
-        message: 'Could not sync real estate listings.',
+        message: err?.message || 'Could not sync real estate listings.',
       });
     } finally {
       setIsLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, currentUser, isAuthLoading]);
 
   useEffect(() => {
     refreshData();
@@ -294,7 +298,11 @@ export const AppProvider = ({ children }) => {
       });
       return created;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to add owner.' });
+      addToast({
+        type: 'error',
+        title: 'Error Adding Owner',
+        message: err?.message || 'Failed to add owner.',
+      });
       throw err;
     }
   };
@@ -310,7 +318,11 @@ export const AppProvider = ({ children }) => {
       });
       return updated;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to update owner.' });
+      addToast({
+        type: 'error',
+        title: 'Error Updating Owner',
+        message: err?.message || 'Failed to update owner.',
+      });
       throw err;
     }
   };

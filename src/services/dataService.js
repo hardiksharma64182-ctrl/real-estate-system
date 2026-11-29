@@ -14,7 +14,19 @@ const requireSupabase = () => {
 
 const checkError = (error) => {
   if (error) {
-    throw new Error(error.message || 'Supabase database operation failed.');
+    if (import.meta.env.DEV) {
+      console.error('Supabase error:', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
+    }
+    const err = new Error(error.message || 'Supabase database operation failed.');
+    err.code = error.code;
+    err.details = error.details;
+    err.hint = error.hint;
+    throw err;
   }
 };
 
@@ -145,31 +157,119 @@ export const dataService = {
   // ===================== OWNERS =====================
 
   async getOwners() {
-    return fetchWithPublicView('owners', 'public_owners');
+    return fetchRows('owners');
+  },
+
+  async getPublicOwners() {
+    return fetchRows('public_owners');
   },
 
   async addOwner(ownerData) {
+    const supabase = requireSupabase();
+    const cleanEmail = String(ownerData.email || '').trim().toLowerCase();
+    const cleanName = String(ownerData.name || '').trim();
+    const cleanPhone = String(ownerData.phone || '').trim();
+    const cleanAddress = String(ownerData.address || '').trim();
+    const cleanNotes = ownerData.notes ? String(ownerData.notes).trim() : null;
+
+    if (!cleanName || !cleanEmail || !cleanPhone || !cleanAddress) {
+      const err = new Error('Owner name, email, phone, and address are required.');
+      err.code = 'VALIDATION_ERROR';
+      throw err;
+    }
+
+    // Check for duplicate email (case-insensitive)
+    const { data: existingOwner, error: lookupErr } = await supabase
+      .from('owners')
+      .select('id')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+
+    if (lookupErr && lookupErr.code !== 'PGRST116') {
+      checkError(lookupErr);
+    }
+
+    if (existingOwner) {
+      const err = new Error('An owner with this email address is already registered.');
+      err.code = '23505';
+      throw err;
+    }
+
     const newOwner = {
-      ...ownerData,
       id: ownerData.id || generateId('own'),
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      address: cleanAddress,
+      notes: cleanNotes,
       created_at: new Date().toISOString(),
     };
 
-    return insertRow('owners', newOwner);
+    const createdOwner = await insertRow('owners', newOwner);
+
+    // If a user profile already exists for this email (non-admin), link it safely
+    try {
+      const { data: existingProfile, error: profileFindErr } = await supabase
+        .from('profiles')
+        .select('id, role')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+
+      if (profileFindErr && profileFindErr.code !== 'PGRST116') {
+        throw profileFindErr;
+      }
+
+      if (existingProfile && existingProfile.role !== 'admin') {
+        const { error: linkErr } = await supabase
+          .from('profiles')
+          .update({
+            owner_id: createdOwner.id,
+            role: 'owner',
+          })
+          .eq('id', existingProfile.id);
+
+        if (linkErr) {
+          throw linkErr;
+        }
+      }
+    } catch (linkError) {
+      // Roll back the newly inserted owner so no partial/inconsistent state remains
+      try {
+        await supabase.from('owners').delete().eq('id', createdOwner.id);
+      } catch (rollbackErr) {
+        if (import.meta.env.DEV) {
+          console.error('Owner rollback failed:', rollbackErr);
+        }
+      }
+      checkError(linkError);
+    }
+
+    return createdOwner;
   },
 
   async updateOwner(id, ownerData) {
-    return updateRow('owners', id, ownerData);
+    const cleanEmail = ownerData.email ? String(ownerData.email).trim().toLowerCase() : undefined;
+    const payload = {
+      ...(ownerData.name !== undefined && { name: String(ownerData.name).trim() }),
+      ...(cleanEmail !== undefined && { email: cleanEmail }),
+      ...(ownerData.phone !== undefined && { phone: String(ownerData.phone).trim() }),
+      ...(ownerData.address !== undefined && { address: String(ownerData.address).trim() }),
+      ...(ownerData.notes !== undefined && {
+        notes: ownerData.notes ? String(ownerData.notes).trim() : null,
+      }),
+    };
+    return updateRow('owners', id, payload);
   },
 
   async deleteOwner(id) {
     return deleteRow('owners', id);
   },
 
-  // ===================== AGENTS =====================
+  // ===================== AGENTS (REMOVED) =====================
 
   async getAgents() {
-    return fetchWithPublicView('agents', 'public_agents');
+    // Agent portal and agent management have been removed; avoid querying agents/public_agents
+    return [];
   },
 
   async addAgent(agentData) {

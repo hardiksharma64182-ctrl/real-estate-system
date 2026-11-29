@@ -2,6 +2,33 @@
 import { useApp } from '../../context/AppContext';
 import { X, User, Mail, Phone, MapPin, FileText } from 'lucide-react';
 
+const getFriendlyOwnerError = (err) => {
+  if (import.meta.env.DEV) {
+    console.error('Owner form submit error:', {
+      code: err?.code,
+      message: err?.message,
+      details: err?.details,
+      hint: err?.hint,
+    });
+  }
+
+  const msg = String(err?.message || '').toLowerCase();
+
+  if (err?.code === '23505' || msg.includes('duplicate key') || msg.includes('already registered')) {
+    return 'An owner with this email address is already registered.';
+  }
+  if (err?.code === '23502' || msg.includes('null value in column')) {
+    return 'Please complete all required fields: Name, Email, Phone, and Address.';
+  }
+  if (err?.code === '42501' || msg.includes('row-level security') || msg.includes('permission denied')) {
+    return 'Authorization required: Please ensure you are signed in as an Admin.';
+  }
+  if (err?.message) {
+    return err.message;
+  }
+  return 'Could not save owner record. Please verify the details and try again.';
+};
+
 export const OwnerFormModal = ({
   isOpen,
   onClose,
@@ -19,8 +46,10 @@ export const OwnerFormModal = ({
   });
 
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    setError('');
     if (initialData) {
       setFormData({
         name: initialData.name || '',
@@ -44,11 +73,29 @@ export const OwnerFormModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.email || !formData.phone) {
-      setError('Owner name, email, and phone number are required.');
+    setError('');
+
+    const cleanName = formData.name.trim();
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanPhone = formData.phone.trim();
+    const cleanAddress = formData.address.trim();
+
+    if (!cleanName || !cleanEmail || !cleanPhone || !cleanAddress) {
+      setError('Owner name, email, phone number, and address are required.');
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setError('Please enter a valid contact phone number (at least 7 digits).');
+      return;
+    }
+
+    setSubmitting(true);
     try {
       if (isEditing) {
         await updateOwner(initialData.id, formData);
@@ -57,7 +104,9 @@ export const OwnerFormModal = ({
       }
       onClose();
     } catch (err) {
-      setError('Failed to save owner. Please check the information.');
+      setError(getFriendlyOwnerError(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -136,7 +185,7 @@ export const OwnerFormModal = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Physical / Legal Address</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Physical / Legal Address *</label>
             <div className="relative">
               <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
@@ -145,6 +194,7 @@ export const OwnerFormModal = ({
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 placeholder="Enter full address"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                required
               />
             </div>
           </div>
@@ -172,9 +222,10 @@ export const OwnerFormModal = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition-all cursor-pointer"
+              disabled={submitting}
+              className="px-5 py-2 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition-all cursor-pointer disabled:opacity-60"
             >
-              {isEditing ? 'Save Changes' : 'Register Owner'}
+              {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Register Owner'}
             </button>
           </div>
         </form>

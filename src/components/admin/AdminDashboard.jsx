@@ -5,7 +5,6 @@ import { dataService } from '../../services/dataService';
 import { AdminSidebar } from './AdminSidebar';
 import { PropertiesPage } from '../properties/PropertiesPage';
 import { OwnersPage } from '../owners/OwnersPage';
-import { AgentsPage } from '../agents/AgentsPage';
 import { CustomersPage } from '../customers/CustomersPage';
 import { BookingsPage } from '../bookings/BookingsPage';
 import { StatusBadge, TypeBadge } from '../common/Badge';
@@ -109,19 +108,27 @@ export const AdminDashboard = () => {
   const handleLinkOwnerProfile = async (profileId, ownerId) => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
+    const nextRole = ownerId ? 'owner' : 'customer';
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({ owner_id: ownerId || null })
+        .update({
+          owner_id: ownerId || null,
+          role: nextRole,
+        })
         .eq('id', profileId);
       if (error) throw error;
       setProfiles((prev) =>
-        prev.map((p) => (p.id === profileId ? { ...p, owner_id: ownerId || null } : p))
+        prev.map((p) =>
+          p.id === profileId ? { ...p, owner_id: ownerId || null, role: nextRole } : p
+        )
       );
       addToast({
         type: 'success',
         title: 'Owner Link Updated',
-        message: ownerId ? 'Profile linked to owner record.' : 'Owner link removed from profile.',
+        message: ownerId
+          ? 'Profile linked to owner record and role set to owner.'
+          : 'Owner link removed and role set to customer.',
       });
     } catch (err) {
       addToast({
@@ -168,17 +175,6 @@ export const AdminDashboard = () => {
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 overflow-x-hidden">
           <OwnersPage />
-        </div>
-      </div>
-    );
-  }
-
-  if (adminSection === 'agents') {
-    return (
-      <div className="flex flex-col lg:flex-row min-h-screen">
-        <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
-        <div className="flex-1 overflow-x-hidden">
-          <AgentsPage />
         </div>
       </div>
     );
