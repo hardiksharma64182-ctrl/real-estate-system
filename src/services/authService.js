@@ -145,6 +145,121 @@ export const authService = {
   },
 
   /**
+   * Passwordless Email OTP: Request 6-digit login code via secure Edge Function
+   * Never calls signInWithOtp() directly from the browser.
+   */
+  async sendOwnerOtp(email) {
+    const cleanEmail = email.trim().toLowerCase();
+    const supabase = getSupabaseClient();
+
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Please try again later.');
+    }
+
+    const { data, error: invokeErr } = await supabase.functions.invoke('send-owner-otp', {
+      body: { email: cleanEmail },
+    });
+
+    if (invokeErr) {
+      throw new Error(
+        invokeErr.message || 'Unable to process verification request. Please try again.'
+      );
+    }
+
+    return {
+      success: true,
+      email: cleanEmail,
+      message:
+        data?.message ||
+        'If this email is registered as a Property Owner, a 6-digit verification code has been sent.',
+    };
+  },
+
+  /**
+   * Passwordless Email OTP: Verify 6-digit code and establish authenticated Owner session
+   */
+  async verifyOwnerOtp(email, token) {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanToken = token.trim();
+
+    if (!/^\d{6}$/.test(cleanToken)) {
+      throw new Error('Please enter the 6-digit verification code sent to your email.');
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Please try again later.');
+    }
+
+    const { data: verifyData, error: verifyErr } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'email',
+    });
+
+    if (verifyErr) {
+      throw new Error(verifyErr.message || 'Invalid or expired verification code.');
+    }
+
+    if (!verifyData?.user) {
+      throw new Error('Verification failed: no user session returned.');
+    }
+
+    // Link verified Auth user to their Admin-registered public.owners record (fail closed on any RPC error)
+    const { data: synced, error: syncErr } = await supabase.rpc('sync_verified_owner_profile');
+    if (syncErr) {
+      await supabase.auth.signOut();
+      throw new Error(syncErr.message || 'Could not link your verified owner profile.');
+    }
+
+    if (!synced) {
+      await supabase.auth.signOut();
+      throw new Error(
+        'Access Denied: This email is not linked to a registered Property Owner account.'
+      );
+    }
+
+    const { profile, error: profileErr } = await this._fetchProfile(
+      supabase,
+      verifyData.user.id
+    );
+
+    if (profileErr || !profile) {
+      await supabase.auth.signOut();
+      throw new Error(
+        'Could not verify your owner profile. Please contact the administrator.'
+      );
+    }
+
+    if (profile.role !== 'owner' || !profile.owner_id) {
+      await supabase.auth.signOut();
+      throw new Error(
+        'Access Denied: This email is not linked to a registered Property Owner account.'
+      );
+    }
+
+    const authenticatedUser = {
+      id: verifyData.user.id,
+      email: verifyData.user.email,
+      name: profile.name || verifyData.user.email.split('@')[0],
+      role: 'owner',
+      avatar:
+        profile.avatar ||
+        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
+      phone: profile.phone || '',
+      title: profile.title || '',
+      address: profile.address || '',
+      budget_range: profile.budget_range || '$1M - $3M',
+      agent_id: null,
+      customer_id: profile.customer_id || null,
+      owner_id: profile.owner_id,
+    };
+
+    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(authenticatedUser));
+    return authenticatedUser;
+  },
+
+  /**
    * Register a new Customer in the database
    */
   async registerCustomer(data) {
