@@ -139,7 +139,16 @@ export const CustomerLoginPage = () => {
     setError('');
     setIsLoading(true);
     try {
-      await authService.sendPortalOtp('customer', activeEmail);
+      const metadata =
+        activeTab === 'register'
+          ? {
+              name: regData.name.trim(),
+              phone: regData.phone.trim(),
+              address: regData.address.trim(),
+              budget_range: regData.budget_range,
+            }
+          : null;
+      await authService.sendPortalOtp('customer', activeEmail.trim().toLowerCase(), metadata);
       setResendCooldown(30);
       addToast({
         type: 'info',
@@ -259,6 +268,7 @@ export const CustomerLoginPage = () => {
                   onClick={() => {
                     setStep('form');
                     setOtp('');
+                    setResendCooldown(0);
                     setError('');
                   }}
                   className="text-amber-400 hover:text-amber-300 font-semibold shrink-0 flex items-center gap-1 cursor-pointer"

@@ -38,7 +38,10 @@ SECURITY DEFINER
 SET search_path = public, auth, pg_temp
 AS $$
 BEGIN
-  IF p_user_id IS NULL OR p_session_id IS NULL OR p_portal NOT IN ('admin', 'owner', 'customer') THEN
+  IF p_user_id IS NULL
+     OR p_session_id IS NULL
+     OR p_portal IS NULL
+     OR p_portal NOT IN ('admin', 'owner', 'customer') THEN
     RAISE EXCEPTION 'Invalid challenge parameters.';
   END IF;
 
@@ -114,7 +117,7 @@ DECLARE
   v_owner_address public.owners.address%TYPE;
   v_consumed_challenge INTEGER := 0;
 BEGIN
-  IF p_portal NOT IN ('admin', 'owner', 'customer') THEN
+  IF p_portal IS NULL OR p_portal NOT IN ('admin', 'owner', 'customer') THEN
     RETURN FALSE;
   END IF;
 
@@ -191,6 +194,16 @@ BEGIN
   -- ================= BUYER (CUSTOMER) PORTAL =================
   IF p_portal = 'customer' THEN
     IF v_existing_role IS NOT NULL AND v_existing_role <> 'customer' THEN
+      RETURN FALSE;
+    END IF;
+
+    -- Never allow an Admin-registered Owner email to register or sync as a Buyer
+    IF EXISTS (
+      SELECT 1
+      FROM public.owners
+      WHERE email IS NOT NULL
+        AND lower(trim(email)) = lower(trim(v_email))
+    ) THEN
       RETURN FALSE;
     END IF;
 
@@ -337,6 +350,10 @@ DECLARE
   v_count INTEGER;
   v_window_start TIMESTAMPTZ;
 BEGIN
+  IF p_max_requests IS NULL OR p_max_requests < 1 OR p_window_seconds IS NULL OR p_window_seconds < 1 THEN
+    RAISE EXCEPTION 'Invalid rate-limit parameters.';
+  END IF;
+
   IF p_bucket_key IS NULL OR p_bucket_key !~ '^(send|verify):(admin|owner|customer):(ip|email):[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'Invalid rate-limit bucket key.';
   END IF;
@@ -422,6 +439,16 @@ DECLARE
   v_existing_role TEXT;
 BEGIN
   IF p_email IS NULL OR trim(p_email) = '' THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Never allow an Admin-registered Owner email to authenticate or register as a Buyer
+  IF EXISTS (
+    SELECT 1
+    FROM public.owners
+    WHERE email IS NOT NULL
+      AND lower(trim(email)) = lower(trim(p_email))
+  ) THEN
     RETURN FALSE;
   END IF;
 

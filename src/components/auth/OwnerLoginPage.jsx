@@ -73,7 +73,9 @@ export const OwnerLoginPage = () => {
 
     setIsLoading(true);
     try {
-      const authenticatedUser = await authService.verifyOwnerOtp(email, cleanOtp);
+      const cleanEmail = email.trim().toLowerCase();
+      setEmail(cleanEmail);
+      const authenticatedUser = await authService.verifyOwnerOtp(cleanEmail, cleanOtp);
       setCurrentUser(authenticatedUser);
 
       addToast({
@@ -95,7 +97,9 @@ export const OwnerLoginPage = () => {
     setError('');
     setIsLoading(true);
     try {
-      await authService.sendOwnerOtp(email);
+      const cleanEmail = email.trim().toLowerCase();
+      setEmail(cleanEmail);
+      await authService.sendOwnerOtp(cleanEmail);
       setResendCooldown(30);
       addToast({
         type: 'info',
@@ -205,6 +209,7 @@ export const OwnerLoginPage = () => {
                   onClick={() => {
                     setStep('email');
                     setOtp('');
+                    setResendCooldown(0);
                     setError('');
                   }}
                   className="text-amber-400 hover:text-amber-300 font-semibold shrink-0 flex items-center gap-1 cursor-pointer"

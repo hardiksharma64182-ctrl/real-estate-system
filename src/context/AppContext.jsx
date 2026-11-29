@@ -59,12 +59,8 @@ export const AppProvider = ({ children }) => {
     document.documentElement.setAttribute('data-theme', currentTheme);
   }, [currentTheme]);
 
-  // Auth State (managed securely via authService & database)
-  // isAuthLoading: true while we re-verify the Supabase session on startup.
-  // ProtectedRoute must wait for this to be false before evaluating the role.
-  const [currentUser, setCurrentUser] = useState(() => {
-    return authService.getCurrentUser();
-  });
+  // Auth State (verified strictly via Supabase session; never trust localStorage as proof)
+  const [currentUser, setCurrentUser] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
   // On mount: re-verify the Supabase session and refresh profile role from DB.
@@ -169,63 +165,25 @@ export const AppProvider = ({ children }) => {
     }
   }, [currentUser]);
 
-  // Authentication through Supabase only
-  const login = async (email, password, role = 'customer') => {
-    try {
-      const authenticatedUser = await authService.signIn(email, password, role);
-
-      setCurrentUser(authenticatedUser);
-      setAuthModalOpen(false);
-
-      addToast({
-        type: 'success',
-        title: 'Welcome Back',
-        message: `Signed in successfully.`,
-      });
-
-      return authenticatedUser;
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: 'Login Failed',
-        message: err.message || 'Please verify your credentials.',
-      });
-      throw err;
-    }
+  // Legacy password login/register deprecated in favor of passwordless Email OTP portals
+  const login = async () => {
+    const err = new Error('Password login is disabled. Please sign in via the Email OTP portal.');
+    addToast({
+      type: 'error',
+      title: 'Password Login Disabled',
+      message: err.message,
+    });
+    throw err;
   };
 
-  const register = async (userData) => {
-    try {
-      const registeredUser = await authService.registerCustomer(userData);
-
-      if (registeredUser.requiresEmailConfirmation) {
-        setAuthModalOpen(false);
-        addToast({
-          type: 'success',
-          title: 'Verify Your Email',
-          message: 'Your account was created. Please verify your email before signing in.',
-        });
-        return registeredUser;
-      }
-
-      setCurrentUser(registeredUser);
-      setAuthModalOpen(false);
-
-      addToast({
-        type: 'success',
-        title: 'Account Created',
-        message: `Welcome to LuxeEstate, ${registeredUser.name}!`,
-      });
-
-      return registeredUser;
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: 'Registration Failed',
-        message: err.message || 'Could not create your account.',
-      });
-      throw err;
-    }
+  const register = async () => {
+    const err = new Error('Password registration is disabled. Please register via Buyer Email OTP.');
+    addToast({
+      type: 'error',
+      title: 'Registration Updated',
+      message: err.message,
+    });
+    throw err;
   };
   const logout = async () => {
     await authService.signOut();

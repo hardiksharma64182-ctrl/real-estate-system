@@ -5,14 +5,21 @@
 //   SUPABASE_PUBLISHABLE_KEYS (or SUPABASE_ANON_KEY fallback)
 //   SUPABASE_SECRET_KEYS (or SUPABASE_SERVICE_ROLE_KEY fallback)
 //   OTP_HASH_PEPPER (mandatory dedicated HMAC-SHA-256 secret pepper, >= 32 chars)
+// Optional:
+//   ALLOWED_ORIGINS (comma-separated list of approved browser origins)
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://real-estate-system-nine.vercel.app',
+  'https://real-estate-system-kmp7y3www-asaas2.vercel.app',
+];
+const LOCAL_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
 
 const MAX_BODY_BYTES = 2048;
 const MIN_PEPPER_LENGTH = 32;
@@ -32,6 +39,41 @@ function isLocalSupabaseUrl(url: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal|kong)(:|\/|$)/i.test(
     url.trim()
   );
+}
+
+function getAllowedOrigins(isHosted: boolean): Set<string> {
+  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  if (!isHosted) {
+    for (const localOrigin of LOCAL_DEV_ORIGINS) {
+      origins.add(localOrigin);
+    }
+  }
+  return origins;
+}
+
+function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string, string>; originAllowed: boolean } {
+  const origin = req.headers.get('origin')?.trim() || '';
+  const allowedOrigins = getAllowedOrigins(isHosted);
+  const originAllowed = !origin || allowedOrigins.has(origin);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  };
+
+  if (origin && originAllowed) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+
+  return { headers, originAllowed };
 }
 
 function isValidIpAddress(raw: string): boolean {
@@ -95,23 +137,34 @@ async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string
 
 Deno.serve(async (req) => {
   const requestId = crypto.randomUUID();
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed.' }), {
-      status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const isHosted =
+    Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
+  const { headers, originAllowed } = buildHeaders(req, isHosted);
+
+  if (!originAllowed) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed.' }), { status: 403, headers });
   }
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers });
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed.' }), { status: 405, headers });
+  }
+
   if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
     return new Response(JSON.stringify({ error: 'Content-Type must be application/json.' }), {
       status: 415,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers,
     });
   }
+
   if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
     return new Response(JSON.stringify({ error: 'Request payload too large.' }), {
       status: 413,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers,
     });
   }
 
@@ -120,7 +173,7 @@ Deno.serve(async (req) => {
     if (rawBody === null) {
       return new Response(JSON.stringify({ error: 'Request payload too large.' }), {
         status: 413,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers,
       });
     }
 
@@ -130,7 +183,7 @@ Deno.serve(async (req) => {
     } catch {
       return new Response(JSON.stringify({ error: 'Invalid JSON request body.' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers,
       });
     }
 
@@ -139,17 +192,16 @@ Deno.serve(async (req) => {
     if (!VALID_PORTALS.has(portal)) {
       return new Response(JSON.stringify({ error: 'Invalid authentication portal.' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers,
       });
     }
     if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return new Response(JSON.stringify({ error: 'Please provide a valid email address.' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers,
       });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const secretKey =
       getFirstKey(Deno.env.get('SUPABASE_SECRET_KEYS')) ||
       getFirstKey(Deno.env.get('SUPABASE_SECRET_KEY')) ||
@@ -162,22 +214,14 @@ Deno.serve(async (req) => {
 
     if (!supabaseUrl || !secretKey || !publishableKey || hashPepper.length < MIN_PEPPER_LENGTH) {
       console.error(JSON.stringify({ requestId, code: 'MISSING_OR_WEAK_SERVER_ENV' }));
-      return new Response(JSON.stringify(GENERIC_SUCCESS), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
-    const isHosted =
-      Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
     const rawCfIp = req.headers.get('cf-connecting-ip')?.trim() || '';
     const hasValidCfIp = isValidIpAddress(rawCfIp);
     if (isHosted && !hasValidCfIp) {
       console.error(JSON.stringify({ requestId, code: 'MISSING_OR_INVALID_CLIENT_IP' }));
-      return new Response(JSON.stringify(GENERIC_SUCCESS), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
     const trustedIp = hasValidCfIp ? rawCfIp : 'local-dev-ip';
@@ -189,28 +233,34 @@ Deno.serve(async (req) => {
       { p_bucket_key: `send:${portal}:ip:${ipHash}`, p_max_requests: 10, p_window_seconds: 60 }
     );
     if (ipErr || !ipAllowed) {
-      return new Response(JSON.stringify(GENERIC_SUCCESS), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
     let isEligible = false;
+    let lookupErr: unknown = null;
     if (portal === 'admin') {
-      const { data: adminId } = await adminClient.rpc('find_unique_admin_by_email', {
+      const { data: adminId, error } = await adminClient.rpc('find_unique_admin_by_email', {
         p_email: cleanEmail,
       });
-      isEligible = Boolean(adminId);
+      lookupErr = error;
+      isEligible = !error && Boolean(adminId);
     } else if (portal === 'owner') {
-      const { data: ownerId } = await adminClient.rpc('find_unique_owner_by_email', {
+      const { data: ownerId, error } = await adminClient.rpc('find_unique_owner_by_email', {
         p_email: cleanEmail,
       });
-      isEligible = Boolean(ownerId);
+      lookupErr = error;
+      isEligible = !error && Boolean(ownerId);
     } else {
-      const { data: buyerEligible } = await adminClient.rpc('check_buyer_otp_eligibility', {
+      const { data: buyerEligible, error } = await adminClient.rpc('check_buyer_otp_eligibility', {
         p_email: cleanEmail,
       });
-      isEligible = Boolean(buyerEligible);
+      lookupErr = error;
+      isEligible = !error && Boolean(buyerEligible);
+    }
+
+    if (lookupErr) {
+      console.error(JSON.stringify({ requestId, code: 'PORTAL_ELIGIBILITY_LOOKUP_ERR' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
     if (isEligible) {
@@ -250,15 +300,9 @@ Deno.serve(async (req) => {
       }
     }
 
-    return new Response(JSON.stringify(GENERIC_SUCCESS), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
   } catch {
     console.error(JSON.stringify({ requestId, code: 'UNHANDLED_EDGE_ERR' }));
-    return new Response(JSON.stringify(GENERIC_SUCCESS), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
   }
 });

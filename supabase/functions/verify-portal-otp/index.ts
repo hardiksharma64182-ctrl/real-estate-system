@@ -5,26 +5,26 @@
 //   SUPABASE_PUBLISHABLE_KEYS (or SUPABASE_ANON_KEY fallback)
 //   SUPABASE_SECRET_KEYS (or SUPABASE_SERVICE_ROLE_KEY fallback)
 //   OTP_HASH_PEPPER (mandatory dedicated HMAC-SHA-256 secret pepper, >= 32 chars)
+// Optional:
+//   ALLOWED_ORIGINS (comma-separated list of approved browser origins)
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://real-estate-system-nine.vercel.app',
+  'https://real-estate-system-kmp7y3www-asaas2.vercel.app',
+];
+const LOCAL_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
 
 const MAX_BODY_BYTES = 1024;
 const MIN_PEPPER_LENGTH = 32;
 const VALID_PORTALS = new Set(['admin', 'owner', 'customer']);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function jsonResponse(body: Record<string, unknown>, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
-}
 
 function getFirstKey(raw: string | undefined): string {
   return raw ? raw.split(',')[0]?.trim() || '' : '';
@@ -34,6 +34,49 @@ function isLocalSupabaseUrl(url: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal|kong)(:|\/|$)/i.test(
     url.trim()
   );
+}
+
+function getAllowedOrigins(isHosted: boolean): Set<string> {
+  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  if (!isHosted) {
+    for (const localOrigin of LOCAL_DEV_ORIGINS) {
+      origins.add(localOrigin);
+    }
+  }
+  return origins;
+}
+
+function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string, string>; originAllowed: boolean } {
+  const origin = req.headers.get('origin')?.trim() || '';
+  const allowedOrigins = getAllowedOrigins(isHosted);
+  const originAllowed = !origin || allowedOrigins.has(origin);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  };
+
+  if (origin && originAllowed) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+
+  return { headers, originAllowed };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+  headers: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 function isValidIpAddress(raw: string): boolean {
@@ -110,24 +153,34 @@ async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string
 
 Deno.serve(async (req) => {
   const requestId = crypto.randomUUID();
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const isHosted =
+    Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
+  const { headers, originAllowed } = buildHeaders(req, isHosted);
+
+  if (!originAllowed) {
+    return jsonResponse({ error: 'Origin not allowed.' }, 403, headers);
+  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
   if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
-    return jsonResponse({ error: 'Content-Type must be application/json.' }, 415);
+    return jsonResponse({ error: 'Content-Type must be application/json.' }, 415, headers);
   }
   if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
-    return jsonResponse({ error: 'Request payload too large.' }, 413);
+    return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
   }
 
   try {
     const rawBody = await readBodyWithLimit(req, MAX_BODY_BYTES);
-    if (rawBody === null) return jsonResponse({ error: 'Request payload too large.' }, 413);
+    if (rawBody === null) {
+      return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
+    }
 
     let parsed: Record<string, unknown> = {};
     try {
       parsed = JSON.parse(rawBody);
     } catch {
-      return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
+      return jsonResponse({ error: 'Invalid JSON request body.' }, 400, headers);
     }
 
     const portal = String(parsed?.portal || '').trim().toLowerCase();
@@ -135,19 +188,19 @@ Deno.serve(async (req) => {
     const cleanToken = String(parsed?.token || '').trim();
 
     if (!VALID_PORTALS.has(portal)) {
-      return jsonResponse({ error: 'Invalid authentication portal.' }, 400);
+      return jsonResponse({ error: 'Invalid authentication portal.' }, 400, headers);
     }
     if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return jsonResponse({ error: 'Please provide a valid email address.' }, 400);
+      return jsonResponse({ error: 'Please provide a valid email address.' }, 400, headers);
     }
     if (!/^\d{6}$/.test(cleanToken)) {
       return jsonResponse(
         { error: 'Please enter the 6-digit verification code sent to your email.' },
-        400
+        400,
+        headers
       );
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const secretKey =
       getFirstKey(Deno.env.get('SUPABASE_SECRET_KEYS')) ||
       getFirstKey(Deno.env.get('SUPABASE_SECRET_KEY')) ||
@@ -159,15 +212,13 @@ Deno.serve(async (req) => {
     const hashPepper = Deno.env.get('OTP_HASH_PEPPER')?.trim() || '';
 
     if (!supabaseUrl || !secretKey || !publishableKey || hashPepper.length < MIN_PEPPER_LENGTH) {
-      return jsonResponse({ error: 'Verification service is temporarily unavailable.' }, 503);
+      return jsonResponse({ error: 'Verification service is temporarily unavailable.' }, 503, headers);
     }
 
-    const isHosted =
-      Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
     const rawCfIp = req.headers.get('cf-connecting-ip')?.trim() || '';
     const hasValidCfIp = isValidIpAddress(rawCfIp);
     if (isHosted && !hasValidCfIp) {
-      return jsonResponse({ error: 'Unable to verify request origin.' }, 403);
+      return jsonResponse({ error: 'Unable to verify request origin.' }, 403, headers);
     }
 
     const trustedIp = hasValidCfIp ? rawCfIp : 'local-dev-ip';
@@ -183,11 +234,12 @@ Deno.serve(async (req) => {
       'check_and_record_portal_otp_rate_limit',
       { p_bucket_key: `verify:${portal}:ip:${ipHash}`, p_max_requests: 10, p_window_seconds: 60 }
     );
-    if (ipErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503);
+    if (ipErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
     if (!ipAllowed) {
       return jsonResponse(
         { error: 'Too many verification attempts. Please wait and try again.' },
-        429
+        429,
+        headers
       );
     }
 
@@ -195,11 +247,12 @@ Deno.serve(async (req) => {
       'check_and_record_portal_otp_rate_limit',
       { p_bucket_key: `verify:${portal}:email:${emailHash}`, p_max_requests: 5, p_window_seconds: 60 }
     );
-    if (emailErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503);
+    if (emailErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
     if (!emailAllowed) {
       return jsonResponse(
         { error: 'Too many verification attempts. Please wait and try again.' },
-        429
+        429,
+        headers
       );
     }
 
@@ -207,25 +260,31 @@ Deno.serve(async (req) => {
     let ownerId: string | null = null;
 
     if (portal === 'admin') {
-      const { data: adminId } = await adminClient.rpc('find_unique_admin_by_email', {
-        p_email: cleanEmail,
-      });
-      if (!adminId) return jsonResponse({ error: 'Invalid or expired verification code.' }, 401);
+      const { data: adminId, error: adminErr } = await adminClient.rpc(
+        'find_unique_admin_by_email',
+        { p_email: cleanEmail }
+      );
+      if (adminErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+      if (!adminId) return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
       expectedAdminId = String(adminId);
     } else if (portal === 'owner') {
-      const { data: foundOwnerId } = await adminClient.rpc('find_unique_owner_by_email', {
-        p_email: cleanEmail,
-      });
+      const { data: foundOwnerId, error: ownerErr } = await adminClient.rpc(
+        'find_unique_owner_by_email',
+        { p_email: cleanEmail }
+      );
+      if (ownerErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
       if (!foundOwnerId) {
-        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401);
+        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
       }
       ownerId = String(foundOwnerId);
     } else {
-      const { data: buyerEligible } = await adminClient.rpc('check_buyer_otp_eligibility', {
-        p_email: cleanEmail,
-      });
+      const { data: buyerEligible, error: buyerErr } = await adminClient.rpc(
+        'check_buyer_otp_eligibility',
+        { p_email: cleanEmail }
+      );
+      if (buyerErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
       if (!buyerEligible) {
-        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401);
+        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
       }
     }
 
@@ -242,7 +301,7 @@ Deno.serve(async (req) => {
       !verifyData?.session?.access_token ||
       !verifyData?.session?.refresh_token
     ) {
-      return jsonResponse({ error: 'Invalid or expired verification code.' }, 401);
+      return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
     }
 
     const verifiedUserId = String(verifyData.user.id || '').trim();
@@ -259,7 +318,7 @@ Deno.serve(async (req) => {
       !UUID_REGEX.test(sessionId) ||
       (portal === 'admin' && verifiedUserId !== expectedAdminId)
     ) {
-      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500);
+      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500, headers);
     }
 
     const { error: challengeErr } = await adminClient.rpc(
@@ -277,7 +336,7 @@ Deno.serve(async (req) => {
       console.error(
         JSON.stringify({ requestId, code: challengeErr.code || 'CHALLENGE_RECORD_ERR' })
       );
-      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500);
+      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500, headers);
     }
 
     return jsonResponse(
@@ -287,10 +346,11 @@ Deno.serve(async (req) => {
           refresh_token: verifyData.session.refresh_token,
         },
       },
-      200
+      200,
+      headers
     );
   } catch {
     console.error(JSON.stringify({ requestId, code: 'UNHANDLED_VERIFY_EDGE_ERR' }));
-    return jsonResponse({ error: 'Unable to process verification request.' }, 500);
+    return jsonResponse({ error: 'Unable to process verification request.' }, 500, headers);
   }
 });

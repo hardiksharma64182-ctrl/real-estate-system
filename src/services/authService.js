@@ -149,6 +149,10 @@ export const authService = {
    * Never calls signInWithOtp() directly from the browser.
    */
   async sendPortalOtp(portal, email, metadata = null) {
+    if (!['admin', 'owner', 'customer'].includes(portal)) {
+      throw new Error('Invalid authentication portal.');
+    }
+
     const cleanEmail = email.trim().toLowerCase();
     const supabase = getSupabaseClient();
 
@@ -180,6 +184,11 @@ export const authService = {
    * and validate/activate the portal-specific profile.
    */
   async verifyPortalOtp(portal, email, token, registrationData = null) {
+    if (!['admin', 'owner', 'customer'].includes(portal)) {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      throw new Error('Invalid authentication portal.');
+    }
+
     const cleanEmail = email.trim().toLowerCase();
     const cleanToken = token.trim();
 
@@ -201,6 +210,7 @@ export const authService = {
     );
 
     if (verifyErr) {
+      await supabase.auth.signOut().catch(() => {});
       localStorage.removeItem(CURRENT_USER_KEY);
       let errMsg = 'Invalid or expired verification code.';
       try {
@@ -213,6 +223,7 @@ export const authService = {
     }
 
     if (!verifyData?.session?.access_token || !verifyData?.session?.refresh_token) {
+      await supabase.auth.signOut().catch(() => {});
       localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error('Verification failed: no user session returned.');
     }
@@ -223,7 +234,7 @@ export const authService = {
     });
 
     if (sessionErr || !sessionData?.user) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
       localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error(sessionErr?.message || 'Could not establish verified session.');
     }
@@ -237,7 +248,7 @@ export const authService = {
     });
 
     if (syncErr || !synced) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
       localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error(
         syncErr?.message ||
@@ -256,7 +267,7 @@ export const authService = {
       profile.role !== portal ||
       (portal === 'owner' && !profile.owner_id)
     ) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
       localStorage.removeItem(CURRENT_USER_KEY);
       throw new Error(
         `Access Denied: Account role is not authorized for the ${portal} portal.`
@@ -430,24 +441,30 @@ export const authService = {
    */
   async refreshSessionFromSupabase() {
     const supabase = getSupabaseClient();
-    if (!supabase) return this.getCurrentUser();
+    if (!supabase) {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      return null;
+    }
 
     try {
       const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
 
       if (sessionErr || !sessionData?.session?.user) {
-        // No valid Supabase session â€” clear any stale localStorage user
         localStorage.removeItem(CURRENT_USER_KEY);
         return null;
       }
 
       const user = sessionData.session.user;
 
-      // Re-fetch the latest profile to pick up any role changes
-      const { profile } = await this._fetchProfile(supabase, user.id, 2);
+      const { profile, error: profileErr } = await this._fetchProfile(supabase, user.id, 2);
 
-      if (!profile) {
-        // Profile missing â€” clear session and return null
+      if (
+        profileErr ||
+        !profile ||
+        !['admin', 'owner', 'customer'].includes(profile.role) ||
+        (profile.role === 'owner' && !profile.owner_id)
+      ) {
+        await supabase.auth.signOut().catch(() => {});
         localStorage.removeItem(CURRENT_USER_KEY);
         return null;
       }
@@ -472,10 +489,9 @@ export const authService = {
       localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(refreshedUser));
       return refreshedUser;
     } catch (err) {
-      // Network or unexpected error â€” keep existing localStorage user to avoid
-      // logging the user out on a temporary connectivity issue
-      console.warn('Session refresh failed, using cached session:', err.message);
-      return this.getCurrentUser();
+      console.warn('Session refresh failed closed:', err.message);
+      localStorage.removeItem(CURRENT_USER_KEY);
+      return null;
     }
   },
 

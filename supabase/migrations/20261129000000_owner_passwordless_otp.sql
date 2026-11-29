@@ -194,8 +194,7 @@ END;
 $$;
 
 ALTER FUNCTION public.sync_verified_owner_profile() OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.sync_verified_owner_profile() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.sync_verified_owner_profile() TO authenticated;
+REVOKE ALL ON FUNCTION public.sync_verified_owner_profile() FROM PUBLIC, anon, authenticated;
 
 -- 6. Auto-create Buyer profiles on auth.users signup (never promotes Buyers to Owner)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
