@@ -1,0 +1,1583 @@
+﻿ LUXE ESTATE - OTP SOURCE REVIEW 
+
+
+========================================
+SOURCE FILE: .\supabase\migrations\20261129000000_owner_passwordless_otp.sql
+========================================
+
+-- ==============================================================================
+-- LUXE ESTATE: Secure Passwordless Email OTP Authentication for Property Owners
+-- 1. Removes any anonymous owner-email enumeration function
+-- 2. Adds private transaction-bound grant table public.owner_otp_link_grants
+-- 3. Replaces protect_profile_owner_link() to require Admin OR one-time
+--    transaction-bound Owner OTP grant consumption (DELETE ... RETURNING)
+-- 4. Adds sync_verified_owner_profile() (authenticated + email-confirmed only,
+--    advisory-locked per user, strict role allowlist)
+-- 5. Creates handle_new_user() & on_auth_user_created for Buyers only (never
+--    promotes Buyers to Owner on signup)
+-- 6. Adds partial unique index on public.profiles(owner_id)
+-- 7. Splits persistent atomic rate limiting into:
+--    - check_and_record_owner_otp_ip_rate_limit(p_ip_hash) (runs before lookup)
+--    - check_and_record_owner_otp_email_cooldown(p_email_hash) (runs only for unique Owner)
+-- 8. Enforces postgres ownership, pinned search_path, RLS, and explicit ACLs
+-- Safe to re-run; preserves all existing RLS policies, roles, and records.
+-- ==============================================================================
+
+BEGIN;
+
+-- 1. Remove unrestricted anonymous owner-email lookup & legacy combined rate-limit RPC
+DROP FUNCTION IF EXISTS public.is_registered_owner_email(TEXT);
+DROP FUNCTION IF EXISTS public.check_and_record_owner_otp_rate_limit(TEXT, TEXT);
+
+-- 2. Enforce 1-to-1 Owner-to-Profile uniqueness for non-null owner_id links
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_unique_owner_id
+  ON public.profiles(owner_id)
+  WHERE owner_id IS NOT NULL;
+
+-- 3. Private transaction-bound one-time grant table for verified Owner OTP linking
+CREATE TABLE IF NOT EXISTS public.owner_otp_link_grants (
+  user_id UUID PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  txid BIGINT NOT NULL DEFAULT txid_current(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.owner_otp_link_grants OWNER TO postgres;
+ALTER TABLE public.owner_otp_link_grants ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.owner_otp_link_grants FROM PUBLIC, anon, authenticated;
+
+-- 4. Protect profiles.owner_id changes: allow Admin OR atomic one-time Owner OTP grant
+CREATE OR REPLACE FUNCTION public.protect_profile_owner_link()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_consumed_grant INTEGER := 0;
+BEGIN
+  IF public.is_admin_or_trusted() THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
+    IF OLD.owner_id IS NULL
+       AND NEW.owner_id IS NOT NULL
+       AND NEW.role = 'owner' THEN
+      DELETE FROM public.owner_otp_link_grants
+      WHERE user_id = NEW.id
+        AND owner_id = NEW.owner_id
+        AND txid = txid_current()
+      RETURNING 1 INTO v_consumed_grant;
+
+      IF v_consumed_grant = 1 THEN
+        RETURN NEW;
+      END IF;
+    END IF;
+
+    RAISE EXCEPTION 'Only Admin can change an owner account link';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION public.protect_profile_owner_link() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.protect_profile_owner_link() FROM PUBLIC, anon, authenticated;
+
+-- 5. Link the currently authenticated & email-verified user to their unique public.owners record
+CREATE OR REPLACE FUNCTION public.sync_verified_owner_profile()
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_email TEXT;
+  v_confirmed_at TIMESTAMPTZ;
+  v_owner_count INTEGER := 0;
+  v_owner_id public.owners.id%TYPE;
+  v_owner_name public.owners.name%TYPE;
+  v_owner_phone public.owners.phone%TYPE;
+  v_owner_address public.owners.address%TYPE;
+  v_existing_role public.profiles.role%TYPE;
+  v_existing_owner_id public.profiles.owner_id%TYPE;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT email, email_confirmed_at
+  INTO v_email, v_confirmed_at
+  FROM auth.users
+  WHERE id = v_user_id;
+
+  IF v_email IS NULL OR v_confirmed_at IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Serialize concurrent Owner-linking attempts for the same authenticated user
+  PERFORM pg_advisory_xact_lock(hashtext('owner_link:' || v_user_id::text));
+
+  -- Never merge or overwrite a different user's profile sharing the same email
+  IF EXISTS (
+    SELECT 1
+    FROM public.profiles
+    WHERE lower(trim(email)) = lower(trim(v_email))
+      AND id <> v_user_id
+  ) THEN
+    RAISE EXCEPTION 'Email conflict: another user profile already uses this email address.';
+  END IF;
+
+  SELECT COUNT(*)
+  INTO v_owner_count
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(v_email));
+
+  IF v_owner_count = 0 THEN
+    RETURN FALSE;
+  END IF;
+
+  IF v_owner_count > 1 THEN
+    RAISE EXCEPTION 'Multiple owner records share this email. Please contact the administrator.';
+  END IF;
+
+  SELECT id, name, phone, address
+  INTO v_owner_id, v_owner_name, v_owner_phone, v_owner_address
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(v_email))
+  LIMIT 1;
+
+  SELECT role, owner_id
+  INTO v_existing_role, v_existing_owner_id
+  FROM public.profiles
+  WHERE id = v_user_id;
+
+  -- Allow only new/NULL, Buyer ('customer'), or Owner ('owner') profiles; reject Admin, Agent, etc.
+  IF v_existing_role IS NOT NULL AND v_existing_role NOT IN ('customer', 'owner') THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Fail closed if the profile is already linked to a different Owner
+  IF v_existing_owner_id IS NOT NULL AND v_existing_owner_id IS DISTINCT FROM v_owner_id THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Issue single-transaction grant before profile upsert
+  INSERT INTO public.owner_otp_link_grants (user_id, owner_id, txid, created_at)
+  VALUES (v_user_id, v_owner_id, txid_current(), NOW())
+  ON CONFLICT (user_id) DO UPDATE SET
+    owner_id = EXCLUDED.owner_id,
+    txid = EXCLUDED.txid,
+    created_at = EXCLUDED.created_at;
+
+  INSERT INTO public.profiles (id, email, name, role, phone, address, owner_id)
+  VALUES (
+    v_user_id,
+    lower(trim(v_email)),
+    v_owner_name,
+    'owner',
+    COALESCE(v_owner_phone, ''),
+    COALESCE(v_owner_address, ''),
+    v_owner_id
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    role = 'owner',
+    owner_id = COALESCE(public.profiles.owner_id, EXCLUDED.owner_id),
+    name = COALESCE(NULLIF(public.profiles.name, ''), EXCLUDED.name),
+    phone = COALESCE(NULLIF(public.profiles.phone, ''), EXCLUDED.phone),
+    address = COALESCE(NULLIF(public.profiles.address, ''), EXCLUDED.address),
+    updated_at = NOW();
+
+  -- Clean up any unconsumed grant (e.g. if INSERT succeeded or owner_id was unchanged)
+  DELETE FROM public.owner_otp_link_grants
+  WHERE user_id = v_user_id;
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER FUNCTION public.sync_verified_owner_profile() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.sync_verified_owner_profile() FROM PUBLIC, anon, authenticated;
+
+-- 6. Auto-create Buyer profiles on auth.users signup (never promotes Buyers to Owner)
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  -- Guard against profiles.email UNIQUE conflict with a different user ID
+  IF EXISTS (
+    SELECT 1
+    FROM public.profiles
+    WHERE lower(trim(email)) = lower(trim(new.email))
+      AND id <> new.id
+  ) THEN
+    RAISE EXCEPTION 'Profile email conflict for user %', new.id;
+  END IF;
+
+  -- Strict security: All auth.users signups initialize as 'customer' with owner_id = NULL.
+  -- Owner linking happens exclusively in sync_verified_owner_profile() after OTP verification.
+  INSERT INTO public.profiles (
+    id,
+    email,
+    name,
+    role,
+    avatar,
+    phone,
+    address,
+    budget_range,
+    agent_id,
+    owner_id
+  )
+  VALUES (
+    new.id,
+    lower(trim(new.email)),
+    COALESCE(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    'customer',
+    COALESCE(new.raw_user_meta_data->>'avatar', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80'),
+    COALESCE(new.raw_user_meta_data->>'phone', ''),
+    COALESCE(new.raw_user_meta_data->>'address', ''),
+    COALESCE(new.raw_user_meta_data->>'budget_range', '$1M - $3M'),
+    NULL,
+    NULL
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    name = COALESCE(NULLIF(public.profiles.name, ''), EXCLUDED.name),
+    avatar = COALESCE(NULLIF(public.profiles.avatar, ''), EXCLUDED.avatar),
+    phone = COALESCE(NULLIF(public.profiles.phone, ''), EXCLUDED.phone),
+    updated_at = NOW();
+
+  RETURN new;
+END;
+$$;
+
+ALTER FUNCTION public.handle_new_user() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
+
+-- 7. Persistent atomic rate limiting for Owner OTP requests (stores HMAC-SHA-256 hex hashes only)
+CREATE TABLE IF NOT EXISTS public.owner_otp_rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  request_count INTEGER NOT NULL DEFAULT 1,
+  last_request_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_owner_otp_rate_limits_last_request_at
+  ON public.owner_otp_rate_limits(last_request_at);
+
+ALTER TABLE public.owner_otp_rate_limits OWNER TO postgres;
+ALTER TABLE public.owner_otp_rate_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.owner_otp_rate_limits FROM PUBLIC, anon, authenticated;
+
+-- 7a. Atomic IP-level rate limit (runs BEFORE Owner lookup; max 10 requests / 60s per IP hash)
+CREATE OR REPLACE FUNCTION public.check_and_record_owner_otp_ip_rate_limit(
+  p_ip_hash TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := NOW();
+  v_ip_key TEXT;
+  v_ip_count INTEGER;
+  v_ip_window TIMESTAMPTZ;
+BEGIN
+  IF p_ip_hash IS NULL OR p_ip_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid IP hash format.';
+  END IF;
+
+  v_ip_key := 'ip:' || p_ip_hash;
+
+  PERFORM pg_advisory_xact_lock(hashtext(v_ip_key));
+
+  -- Opportunistic cleanup of stale buckets (> 1 hour)
+  DELETE FROM public.owner_otp_rate_limits
+  WHERE last_request_at < v_now - INTERVAL '1 hour';
+
+  SELECT request_count, window_start
+  INTO v_ip_count, v_ip_window
+  FROM public.owner_otp_rate_limits
+  WHERE bucket_key = v_ip_key;
+
+  IF v_ip_count IS NOT NULL
+     AND v_now - v_ip_window < INTERVAL '60 seconds'
+     AND v_ip_count >= 10 THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.owner_otp_rate_limits (bucket_key, window_start, request_count, last_request_at)
+  VALUES (v_ip_key, v_now, 1, v_now)
+  ON CONFLICT (bucket_key) DO UPDATE SET
+    window_start = CASE
+      WHEN v_now - public.owner_otp_rate_limits.window_start >= INTERVAL '60 seconds'
+      THEN v_now
+      ELSE public.owner_otp_rate_limits.window_start
+    END,
+    request_count = CASE
+      WHEN v_now - public.owner_otp_rate_limits.window_start >= INTERVAL '60 seconds'
+      THEN 1
+      ELSE public.owner_otp_rate_limits.request_count + 1
+    END,
+    last_request_at = v_now;
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER FUNCTION public.check_and_record_owner_otp_ip_rate_limit(TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.check_and_record_owner_otp_ip_rate_limit(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_and_record_owner_otp_ip_rate_limit(TEXT) TO service_role;
+
+-- 7b. Atomic email cooldown (runs ONLY after confirming a unique registered Owner; 60s cooldown)
+CREATE OR REPLACE FUNCTION public.check_and_record_owner_otp_email_cooldown(
+  p_email_hash TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := NOW();
+  v_email_key TEXT;
+  v_email_last TIMESTAMPTZ;
+BEGIN
+  IF p_email_hash IS NULL OR p_email_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid email hash format.';
+  END IF;
+
+  v_email_key := 'email:' || p_email_hash;
+
+  PERFORM pg_advisory_xact_lock(hashtext(v_email_key));
+
+  SELECT last_request_at
+  INTO v_email_last
+  FROM public.owner_otp_rate_limits
+  WHERE bucket_key = v_email_key;
+
+  IF v_email_last IS NOT NULL AND v_now - v_email_last < INTERVAL '60 seconds' THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.owner_otp_rate_limits (bucket_key, window_start, request_count, last_request_at)
+  VALUES (v_email_key, v_now, 1, v_now)
+  ON CONFLICT (bucket_key) DO UPDATE SET
+    window_start = v_now,
+    request_count = 1,
+    last_request_at = v_now;
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER FUNCTION public.check_and_record_owner_otp_email_cooldown(TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.check_and_record_owner_otp_email_cooldown(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_and_record_owner_otp_email_cooldown(TEXT) TO service_role;
+
+-- 8. Server-only exact normalized Owner lookup (lower(trim(email)), zero wildcards)
+CREATE OR REPLACE FUNCTION public.find_unique_owner_by_email(p_email TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_count INTEGER := 0;
+  v_owner_id TEXT;
+BEGIN
+  IF p_email IS NULL OR trim(p_email) = '' THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT COUNT(*)
+  INTO v_count
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(p_email));
+
+  IF v_count <> 1 THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT id
+  INTO v_owner_id
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(p_email))
+  LIMIT 1;
+
+  RETURN v_owner_id;
+END;
+$$;
+
+ALTER FUNCTION public.find_unique_owner_by_email(TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.find_unique_owner_by_email(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.find_unique_owner_by_email(TEXT) TO service_role;
+
+COMMIT;
+
+
+========================================
+SOURCE FILE: .\supabase\migrations\20261130000000_all_portals_passwordless_otp.sql
+========================================
+
+-- ==============================================================================
+-- LUXE ESTATE: Passwordless Email OTP Authentication for Admin, Owner & Buyer
+-- Builds on 20261129000000_owner_passwordless_otp.sql without weakening any
+-- existing RLS policy, profile protection, or owner-link guard.
+-- ==============================================================================
+
+BEGIN;
+
+-- 1. Private portal- and session-bound one-time Email OTP challenge table
+CREATE TABLE IF NOT EXISTS public.portal_otp_challenges (
+  user_id UUID PRIMARY KEY,
+  portal TEXT NOT NULL CHECK (portal IN ('admin', 'owner', 'customer')),
+  owner_id TEXT REFERENCES public.owners(id) ON DELETE CASCADE,
+  session_id UUID NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_portal_challenge_owner CHECK (
+    (portal = 'owner' AND owner_id IS NOT NULL)
+    OR (portal IN ('admin', 'customer') AND owner_id IS NULL)
+  )
+);
+
+ALTER TABLE public.portal_otp_challenges OWNER TO postgres;
+ALTER TABLE public.portal_otp_challenges ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.portal_otp_challenges FROM PUBLIC, anon, authenticated;
+
+-- 2. Service-role RPC called ONLY after server-side verifyOtp(type='email') succeeds
+CREATE OR REPLACE FUNCTION public.record_verified_portal_otp_challenge(
+  p_user_id UUID,
+  p_portal TEXT,
+  p_session_id UUID,
+  p_owner_id TEXT DEFAULT NULL,
+  p_ttl_seconds INTEGER DEFAULT 120
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+BEGIN
+  IF p_user_id IS NULL
+     OR p_session_id IS NULL
+     OR p_portal IS NULL
+     OR p_portal NOT IN ('admin', 'owner', 'customer') THEN
+    RAISE EXCEPTION 'Invalid challenge parameters.';
+  END IF;
+
+  IF p_portal = 'owner' AND (p_owner_id IS NULL OR trim(p_owner_id) = '') THEN
+    RAISE EXCEPTION 'Owner challenge requires owner_id.';
+  END IF;
+
+  IF p_portal <> 'owner' AND p_owner_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Non-owner challenge must not specify owner_id.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM auth.sessions
+    WHERE id = p_session_id
+      AND user_id = p_user_id
+  ) THEN
+    RAISE EXCEPTION 'Invalid or mismatched auth session.';
+  END IF;
+
+  DELETE FROM public.portal_otp_challenges
+  WHERE expires_at <= NOW();
+
+  INSERT INTO public.portal_otp_challenges (user_id, portal, owner_id, session_id, expires_at, created_at)
+  VALUES (
+    p_user_id,
+    p_portal,
+    p_owner_id,
+    p_session_id,
+    NOW() + make_interval(secs => GREATEST(30, LEAST(COALESCE(p_ttl_seconds, 120), 300))),
+    NOW()
+  )
+  ON CONFLICT (user_id) DO UPDATE SET
+    portal = EXCLUDED.portal,
+    owner_id = EXCLUDED.owner_id,
+    session_id = EXCLUDED.session_id,
+    expires_at = EXCLUDED.expires_at,
+    created_at = EXCLUDED.created_at;
+END;
+$$;
+
+ALTER FUNCTION public.record_verified_portal_otp_challenge(UUID, TEXT, UUID, TEXT, INTEGER) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.record_verified_portal_otp_challenge(UUID, TEXT, UUID, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_verified_portal_otp_challenge(UUID, TEXT, UUID, TEXT, INTEGER) TO service_role;
+
+-- 3. Unified session-bound profile verification/activation for Admin, Owner, and Buyer
+CREATE OR REPLACE FUNCTION public.sync_verified_portal_profile(
+  p_portal TEXT,
+  p_name TEXT DEFAULT NULL,
+  p_phone TEXT DEFAULT NULL,
+  p_address TEXT DEFAULT NULL,
+  p_budget_range TEXT DEFAULT NULL
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_jwt JSONB := auth.jwt();
+  v_session_id_text TEXT;
+  v_session_id UUID;
+  v_has_fresh_otp BOOLEAN := FALSE;
+  v_email TEXT;
+  v_confirmed_at TIMESTAMPTZ;
+  v_existing_role public.profiles.role%TYPE;
+  v_existing_owner_id public.profiles.owner_id%TYPE;
+  v_owner_count INTEGER := 0;
+  v_owner_id public.owners.id%TYPE;
+  v_owner_name public.owners.name%TYPE;
+  v_owner_phone public.owners.phone%TYPE;
+  v_owner_address public.owners.address%TYPE;
+  v_consumed_challenge INTEGER := 0;
+BEGIN
+  IF p_portal IS NULL OR p_portal NOT IN ('admin', 'owner', 'customer') THEN
+    RETURN FALSE;
+  END IF;
+
+  IF v_user_id IS NULL OR jsonb_typeof(v_jwt) <> 'object' THEN
+    RETURN FALSE;
+  END IF;
+
+  v_session_id_text := NULLIF(trim(v_jwt->>'session_id'), '');
+  IF v_session_id_text IS NULL
+     OR v_session_id_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RETURN FALSE;
+  END IF;
+  v_session_id := v_session_id_text::uuid;
+
+  IF jsonb_typeof(v_jwt->'amr') = 'array' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(v_jwt->'amr') AS elem
+      WHERE jsonb_typeof(elem) = 'object'
+        AND elem->>'method' = 'otp'
+        AND (elem->>'timestamp') ~ '^[0-9]{1,12}$'
+        AND (elem->>'timestamp')::bigint >= EXTRACT(EPOCH FROM (NOW() - INTERVAL '5 minutes'))::bigint
+        AND (elem->>'timestamp')::bigint <= EXTRACT(EPOCH FROM (NOW() + INTERVAL '30 seconds'))::bigint
+    )
+    INTO v_has_fresh_otp;
+  END IF;
+
+  IF NOT v_has_fresh_otp THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT email, email_confirmed_at
+  INTO v_email, v_confirmed_at
+  FROM auth.users
+  WHERE id = v_user_id;
+
+  IF v_email IS NULL OR v_confirmed_at IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('portal_link:' || v_user_id::text));
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.profiles
+    WHERE lower(trim(email)) = lower(trim(v_email))
+      AND id <> v_user_id
+  ) THEN
+    RAISE EXCEPTION 'Email conflict: another user profile already uses this email address.';
+  END IF;
+
+  SELECT role, owner_id
+  INTO v_existing_role, v_existing_owner_id
+  FROM public.profiles
+  WHERE id = v_user_id;
+
+  -- ================= ADMIN PORTAL =================
+  IF p_portal = 'admin' THEN
+    IF v_existing_role IS DISTINCT FROM 'admin' THEN
+      RETURN FALSE;
+    END IF;
+
+    DELETE FROM public.portal_otp_challenges
+    WHERE user_id = v_user_id
+      AND portal = 'admin'
+      AND owner_id IS NULL
+      AND session_id = v_session_id
+      AND expires_at > NOW()
+    RETURNING 1 INTO v_consumed_challenge;
+
+    RETURN v_consumed_challenge = 1;
+  END IF;
+
+  -- ================= BUYER (CUSTOMER) PORTAL =================
+  IF p_portal = 'customer' THEN
+    IF v_existing_role IS NOT NULL AND v_existing_role <> 'customer' THEN
+      RETURN FALSE;
+    END IF;
+
+    -- Never allow an Admin-registered Owner email to register or sync as a Buyer
+    IF EXISTS (
+      SELECT 1
+      FROM public.owners
+      WHERE email IS NOT NULL
+        AND lower(trim(email)) = lower(trim(v_email))
+    ) THEN
+      RETURN FALSE;
+    END IF;
+
+    DELETE FROM public.portal_otp_challenges
+    WHERE user_id = v_user_id
+      AND portal = 'customer'
+      AND owner_id IS NULL
+      AND session_id = v_session_id
+      AND expires_at > NOW()
+    RETURNING 1 INTO v_consumed_challenge;
+
+    IF v_consumed_challenge IS DISTINCT FROM 1 THEN
+      RETURN FALSE;
+    END IF;
+
+    INSERT INTO public.profiles (
+      id, email, name, role, phone, address, budget_range, agent_id, owner_id
+    )
+    VALUES (
+      v_user_id,
+      lower(trim(v_email)),
+      COALESCE(NULLIF(trim(p_name), ''), split_part(lower(trim(v_email)), '@', 1)),
+      'customer',
+      COALESCE(trim(p_phone), ''),
+      COALESCE(trim(p_address), ''),
+      COALESCE(NULLIF(trim(p_budget_range), ''), '$1M - $3M'),
+      NULL,
+      NULL
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      name = COALESCE(NULLIF(trim(p_name), ''), NULLIF(public.profiles.name, ''), EXCLUDED.name),
+      phone = COALESCE(NULLIF(trim(p_phone), ''), public.profiles.phone),
+      address = COALESCE(NULLIF(trim(p_address), ''), public.profiles.address),
+      budget_range = COALESCE(NULLIF(trim(p_budget_range), ''), public.profiles.budget_range),
+      updated_at = NOW();
+
+    RETURN TRUE;
+  END IF;
+
+  -- ================= OWNER PORTAL =================
+  SELECT COUNT(*)
+  INTO v_owner_count
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(v_email));
+
+  IF v_owner_count <> 1 THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT id, name, phone, address
+  INTO v_owner_id, v_owner_name, v_owner_phone, v_owner_address
+  FROM public.owners
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(v_email))
+  LIMIT 1;
+
+  IF v_existing_role IS NOT NULL AND v_existing_role NOT IN ('customer', 'owner') THEN
+    RETURN FALSE;
+  END IF;
+
+  IF v_existing_owner_id IS NOT NULL AND v_existing_owner_id IS DISTINCT FROM v_owner_id THEN
+    RETURN FALSE;
+  END IF;
+
+  DELETE FROM public.portal_otp_challenges
+  WHERE user_id = v_user_id
+    AND portal = 'owner'
+    AND owner_id = v_owner_id
+    AND session_id = v_session_id
+    AND expires_at > NOW()
+  RETURNING 1 INTO v_consumed_challenge;
+
+  IF v_consumed_challenge IS DISTINCT FROM 1 THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.owner_otp_link_grants (user_id, owner_id, txid, created_at)
+  VALUES (v_user_id, v_owner_id, txid_current(), NOW())
+  ON CONFLICT (user_id) DO UPDATE SET
+    owner_id = EXCLUDED.owner_id,
+    txid = EXCLUDED.txid,
+    created_at = EXCLUDED.created_at;
+
+  INSERT INTO public.profiles (id, email, name, role, phone, address, owner_id)
+  VALUES (
+    v_user_id,
+    lower(trim(v_email)),
+    v_owner_name,
+    'owner',
+    COALESCE(v_owner_phone, ''),
+    COALESCE(v_owner_address, ''),
+    v_owner_id
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    role = 'owner',
+    owner_id = COALESCE(public.profiles.owner_id, EXCLUDED.owner_id),
+    name = COALESCE(NULLIF(public.profiles.name, ''), EXCLUDED.name),
+    phone = COALESCE(NULLIF(public.profiles.phone, ''), EXCLUDED.phone),
+    address = COALESCE(NULLIF(public.profiles.address, ''), EXCLUDED.address),
+    updated_at = NOW();
+
+  DELETE FROM public.owner_otp_link_grants
+  WHERE user_id = v_user_id;
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER FUNCTION public.sync_verified_portal_profile(TEXT, TEXT, TEXT, TEXT, TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.sync_verified_portal_profile(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.sync_verified_portal_profile(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+
+-- Keep legacy sync_verified_owner_profile() delegated to the hardened portal RPC
+CREATE OR REPLACE FUNCTION public.sync_verified_owner_profile()
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, pg_temp
+AS $$
+BEGIN
+  RETURN public.sync_verified_portal_profile('owner');
+END;
+$$;
+
+ALTER FUNCTION public.sync_verified_owner_profile() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.sync_verified_owner_profile() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.sync_verified_owner_profile() TO authenticated;
+
+-- 4. Portal-aware HMAC rate-limit RPC (service_role only)
+CREATE OR REPLACE FUNCTION public.check_and_record_portal_otp_rate_limit(
+  p_bucket_key TEXT,
+  p_max_requests INTEGER,
+  p_window_seconds INTEGER
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := NOW();
+  v_window INTERVAL := make_interval(secs => GREATEST(1, p_window_seconds));
+  v_count INTEGER;
+  v_window_start TIMESTAMPTZ;
+BEGIN
+  IF p_max_requests IS NULL OR p_max_requests < 1 OR p_window_seconds IS NULL OR p_window_seconds < 1 THEN
+    RAISE EXCEPTION 'Invalid rate-limit parameters.';
+  END IF;
+
+  IF p_bucket_key IS NULL OR p_bucket_key !~ '^(send|verify):(admin|owner|customer):(ip|email):[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid rate-limit bucket key.';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext(p_bucket_key));
+
+  DELETE FROM public.owner_otp_rate_limits
+  WHERE last_request_at < v_now - INTERVAL '1 hour';
+
+  SELECT request_count, window_start
+  INTO v_count, v_window_start
+  FROM public.owner_otp_rate_limits
+  WHERE bucket_key = p_bucket_key;
+
+  IF v_count IS NOT NULL
+     AND v_now - v_window_start < v_window
+     AND v_count >= p_max_requests THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.owner_otp_rate_limits (bucket_key, window_start, request_count, last_request_at)
+  VALUES (p_bucket_key, v_now, 1, v_now)
+  ON CONFLICT (bucket_key) DO UPDATE SET
+    window_start = CASE
+      WHEN v_now - public.owner_otp_rate_limits.window_start >= v_window
+      THEN v_now
+      ELSE public.owner_otp_rate_limits.window_start
+    END,
+    request_count = CASE
+      WHEN v_now - public.owner_otp_rate_limits.window_start >= v_window
+      THEN 1
+      ELSE public.owner_otp_rate_limits.request_count + 1
+    END,
+    last_request_at = v_now;
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER FUNCTION public.check_and_record_portal_otp_rate_limit(TEXT, INTEGER, INTEGER) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.check_and_record_portal_otp_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_and_record_portal_otp_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
+
+-- 5. Server-only Admin & Buyer eligibility lookup RPCs (service_role only)
+CREATE OR REPLACE FUNCTION public.find_unique_admin_by_email(p_email TEXT)
+RETURNS UUID
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_admin_id UUID;
+BEGIN
+  IF p_email IS NULL OR trim(p_email) = '' THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT id
+  INTO v_admin_id
+  FROM public.profiles
+  WHERE role = 'admin'
+    AND email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(p_email))
+  LIMIT 1;
+
+  RETURN v_admin_id;
+END;
+$$;
+
+ALTER FUNCTION public.find_unique_admin_by_email(TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.find_unique_admin_by_email(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.find_unique_admin_by_email(TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.check_buyer_otp_eligibility(p_email TEXT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_existing_role TEXT;
+BEGIN
+  IF p_email IS NULL OR trim(p_email) = '' THEN
+    RETURN FALSE;
+  END IF;
+
+  -- Never allow an Admin-registered Owner email to authenticate or register as a Buyer
+  IF EXISTS (
+    SELECT 1
+    FROM public.owners
+    WHERE email IS NOT NULL
+      AND lower(trim(email)) = lower(trim(p_email))
+  ) THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT role
+  INTO v_existing_role
+  FROM public.profiles
+  WHERE email IS NOT NULL
+    AND lower(trim(email)) = lower(trim(p_email))
+  LIMIT 1;
+
+  RETURN v_existing_role IS NULL OR v_existing_role = 'customer';
+END;
+$$;
+
+ALTER FUNCTION public.check_buyer_otp_eligibility(TEXT) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.check_buyer_otp_eligibility(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_buyer_otp_eligibility(TEXT) TO service_role;
+
+COMMIT;
+
+
+========================================
+SOURCE FILE: .\supabase\functions\send-portal-otp\index.ts
+========================================
+
+// Supabase Edge Function: send-portal-otp
+// Deploy with: supabase functions deploy send-portal-otp --no-verify-jwt
+// Required server secrets (never expose in frontend):
+//   SUPABASE_URL
+//   SUPABASE_PUBLISHABLE_KEYS (or SUPABASE_ANON_KEY fallback)
+//   SUPABASE_SECRET_KEYS (or SUPABASE_SERVICE_ROLE_KEY fallback)
+//   OTP_HASH_PEPPER (mandatory dedicated HMAC-SHA-256 secret pepper, >= 32 chars)
+// Optional:
+//   ALLOWED_ORIGINS (comma-separated list of approved browser origins)
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://real-estate-system-nine.vercel.app',
+  'https://real-estate-system-kmp7y3www-asaas2.vercel.app',
+];
+const LOCAL_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
+
+const MAX_BODY_BYTES = 2048;
+const MIN_PEPPER_LENGTH = 32;
+const VALID_PORTALS = new Set(['admin', 'owner', 'customer']);
+
+const GENERIC_SUCCESS = {
+  success: true,
+  message:
+    'If this email is eligible for this portal, a 6-digit verification code has been sent.',
+};
+
+function getFirstKey(raw: string | undefined): string {
+  return raw ? raw.split(',')[0]?.trim() || '' : '';
+}
+
+function isLocalSupabaseUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal|kong)(:|\/|$)/i.test(
+    url.trim()
+  );
+}
+
+function getAllowedOrigins(isHosted: boolean): Set<string> {
+  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  if (!isHosted) {
+    for (const localOrigin of LOCAL_DEV_ORIGINS) {
+      origins.add(localOrigin);
+    }
+  }
+  return origins;
+}
+
+function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string, string>; originAllowed: boolean } {
+  const origin = req.headers.get('origin')?.trim() || '';
+  const allowedOrigins = getAllowedOrigins(isHosted);
+  const originAllowed = !origin || allowedOrigins.has(origin);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  };
+
+  if (origin && originAllowed) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+
+  return { headers, originAllowed };
+}
+
+function isValidIpAddress(raw: string): boolean {
+  const ip = raw.trim();
+  if (!ip || ip.length > 45) return false;
+  const v4Parts = ip.split('.');
+  if (v4Parts.length === 4 && !ip.includes(':')) {
+    return v4Parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+  }
+  if (ip.includes(':')) {
+    try {
+      const parsed = new URL(`http://[${ip}]/`);
+      return parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']');
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function hmacSha256Hex(pepper: string, domain: string, value: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(pepper),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(`${domain}:${value}`));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
+Deno.serve(async (req) => {
+  const requestId = crypto.randomUUID();
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const isHosted =
+    Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
+  const { headers, originAllowed } = buildHeaders(req, isHosted);
+
+  if (!originAllowed) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed.' }), { status: 403, headers });
+  }
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers });
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed.' }), { status: 405, headers });
+  }
+
+  if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
+    return new Response(JSON.stringify({ error: 'Content-Type must be application/json.' }), {
+      status: 415,
+      headers,
+    });
+  }
+
+  if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
+    return new Response(JSON.stringify({ error: 'Request payload too large.' }), {
+      status: 413,
+      headers,
+    });
+  }
+
+  try {
+    const rawBody = await readBodyWithLimit(req, MAX_BODY_BYTES);
+    if (rawBody === null) {
+      return new Response(JSON.stringify({ error: 'Request payload too large.' }), {
+        status: 413,
+        headers,
+      });
+    }
+
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON request body.' }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    const portal = String(parsed?.portal || '').trim().toLowerCase();
+    const cleanEmail = String(parsed?.email || '').trim().toLowerCase();
+    if (!VALID_PORTALS.has(portal)) {
+      return new Response(JSON.stringify({ error: 'Invalid authentication portal.' }), {
+        status: 400,
+        headers,
+      });
+    }
+    if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return new Response(JSON.stringify({ error: 'Please provide a valid email address.' }), {
+        status: 400,
+        headers,
+      });
+    }
+
+    const secretKey =
+      getFirstKey(Deno.env.get('SUPABASE_SECRET_KEYS')) ||
+      getFirstKey(Deno.env.get('SUPABASE_SECRET_KEY')) ||
+      getFirstKey(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+    const publishableKey =
+      getFirstKey(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')) ||
+      getFirstKey(Deno.env.get('SUPABASE_PUBLISHABLE_KEY')) ||
+      getFirstKey(Deno.env.get('SUPABASE_ANON_KEY'));
+    const hashPepper = Deno.env.get('OTP_HASH_PEPPER')?.trim() || '';
+
+    if (!supabaseUrl || !secretKey || !publishableKey || hashPepper.length < MIN_PEPPER_LENGTH) {
+      console.error(JSON.stringify({ requestId, code: 'MISSING_OR_WEAK_SERVER_ENV' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+
+    const rawCfIp = req.headers.get('cf-connecting-ip')?.trim() || '';
+    const hasValidCfIp = isValidIpAddress(rawCfIp);
+    if (isHosted && !hasValidCfIp) {
+      console.error(JSON.stringify({ requestId, code: 'MISSING_OR_INVALID_CLIENT_IP' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+
+    const trustedIp = hasValidCfIp ? rawCfIp : 'local-dev-ip';
+    const ipHash = await hmacSha256Hex(hashPepper, `portal-otp:send:${portal}:ip`, trustedIp);
+    const adminClient = createClient(supabaseUrl, secretKey);
+
+    const { data: ipAllowed, error: ipErr } = await adminClient.rpc(
+      'check_and_record_portal_otp_rate_limit',
+      { p_bucket_key: `send:${portal}:ip:${ipHash}`, p_max_requests: 10, p_window_seconds: 60 }
+    );
+    if (ipErr || !ipAllowed) {
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+
+    let isEligible = false;
+    let lookupErr: unknown = null;
+    if (portal === 'admin') {
+      const { data: adminId, error } = await adminClient.rpc('find_unique_admin_by_email', {
+        p_email: cleanEmail,
+      });
+      lookupErr = error;
+      isEligible = !error && Boolean(adminId);
+    } else if (portal === 'owner') {
+      const { data: ownerId, error } = await adminClient.rpc('find_unique_owner_by_email', {
+        p_email: cleanEmail,
+      });
+      lookupErr = error;
+      isEligible = !error && Boolean(ownerId);
+    } else {
+      const { data: buyerEligible, error } = await adminClient.rpc('check_buyer_otp_eligibility', {
+        p_email: cleanEmail,
+      });
+      lookupErr = error;
+      isEligible = !error && Boolean(buyerEligible);
+    }
+
+    if (lookupErr) {
+      console.error(JSON.stringify({ requestId, code: 'PORTAL_ELIGIBILITY_LOOKUP_ERR' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+
+    if (isEligible) {
+      const emailHash = await hmacSha256Hex(
+        hashPepper,
+        `portal-otp:send:${portal}:email`,
+        cleanEmail
+      );
+      const { data: emailAllowed, error: emailErr } = await adminClient.rpc(
+        'check_and_record_portal_otp_rate_limit',
+        { p_bucket_key: `send:${portal}:email:${emailHash}`, p_max_requests: 1, p_window_seconds: 60 }
+      );
+      if (!emailErr && emailAllowed) {
+        const publicClient = createClient(supabaseUrl, publishableKey);
+        const regMeta =
+          portal === 'customer' && parsed?.metadata && typeof parsed.metadata === 'object'
+            ? {
+                name: String((parsed.metadata as Record<string, unknown>).name || '').slice(0, 120),
+                phone: String((parsed.metadata as Record<string, unknown>).phone || '').slice(0, 40),
+                address: String((parsed.metadata as Record<string, unknown>).address || '').slice(0, 200),
+                budget_range: String(
+                  (parsed.metadata as Record<string, unknown>).budget_range || '$1M - $3M'
+                ).slice(0, 40),
+              }
+            : undefined;
+
+        const { error: otpErr } = await publicClient.auth.signInWithOtp({
+          email: cleanEmail,
+          options: {
+            shouldCreateUser: portal !== 'admin',
+            ...(regMeta ? { data: regMeta } : {}),
+          },
+        });
+        if (otpErr) {
+          console.error(JSON.stringify({ requestId, code: otpErr.code || 'OTP_DISPATCH_ERR' }));
+        }
+      }
+    }
+
+    return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+  } catch {
+    console.error(JSON.stringify({ requestId, code: 'UNHANDLED_EDGE_ERR' }));
+    return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+  }
+});
+
+
+========================================
+SOURCE FILE: .\supabase\functions\verify-portal-otp\index.ts
+========================================
+
+// Supabase Edge Function: verify-portal-otp
+// Deploy with: supabase functions deploy verify-portal-otp --no-verify-jwt
+// Required server secrets (never expose in frontend):
+//   SUPABASE_URL
+//   SUPABASE_PUBLISHABLE_KEYS (or SUPABASE_ANON_KEY fallback)
+//   SUPABASE_SECRET_KEYS (or SUPABASE_SERVICE_ROLE_KEY fallback)
+//   OTP_HASH_PEPPER (mandatory dedicated HMAC-SHA-256 secret pepper, >= 32 chars)
+// Optional:
+//   ALLOWED_ORIGINS (comma-separated list of approved browser origins)
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://real-estate-system-nine.vercel.app',
+  'https://real-estate-system-kmp7y3www-asaas2.vercel.app',
+];
+const LOCAL_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+];
+
+const MAX_BODY_BYTES = 1024;
+const MIN_PEPPER_LENGTH = 32;
+const VALID_PORTALS = new Set(['admin', 'owner', 'customer']);
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getFirstKey(raw: string | undefined): string {
+  return raw ? raw.split(',')[0]?.trim() || '' : '';
+}
+
+function isLocalSupabaseUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal|kong)(:|\/|$)/i.test(
+    url.trim()
+  );
+}
+
+function getAllowedOrigins(isHosted: boolean): Set<string> {
+  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  if (!isHosted) {
+    for (const localOrigin of LOCAL_DEV_ORIGINS) {
+      origins.add(localOrigin);
+    }
+  }
+  return origins;
+}
+
+function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string, string>; originAllowed: boolean } {
+  const origin = req.headers.get('origin')?.trim() || '';
+  const allowedOrigins = getAllowedOrigins(isHosted);
+  const originAllowed = !origin || allowedOrigins.has(origin);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  };
+
+  if (origin && originAllowed) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+
+  return { headers, originAllowed };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+  headers: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function isValidIpAddress(raw: string): boolean {
+  const ip = raw.trim();
+  if (!ip || ip.length > 45) return false;
+  const v4Parts = ip.split('.');
+  if (v4Parts.length === 4 && !ip.includes(':')) {
+    return v4Parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+  }
+  if (ip.includes(':')) {
+    try {
+      const parsed = new URL(`http://[${ip}]/`);
+      return parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']');
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function extractJwtClaimsFromSupabaseToken(accessToken: string): Record<string, unknown> | null {
+  try {
+    const parts = accessToken.split('.');
+    if (parts.length !== 3 || !parts[1]) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const parsed = JSON.parse(atob(padded));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function hmacSha256Hex(pepper: string, domain: string, value: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(pepper),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(`${domain}:${value}`));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
+Deno.serve(async (req) => {
+  const requestId = crypto.randomUUID();
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const isHosted =
+    Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) || !isLocalSupabaseUrl(supabaseUrl);
+  const { headers, originAllowed } = buildHeaders(req, isHosted);
+
+  if (!originAllowed) {
+    return jsonResponse({ error: 'Origin not allowed.' }, 403, headers);
+  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
+  if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
+    return jsonResponse({ error: 'Content-Type must be application/json.' }, 415, headers);
+  }
+  if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
+    return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
+  }
+
+  try {
+    const rawBody = await readBodyWithLimit(req, MAX_BODY_BYTES);
+    if (rawBody === null) {
+      return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
+    }
+
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse({ error: 'Invalid JSON request body.' }, 400, headers);
+    }
+
+    const portal = String(parsed?.portal || '').trim().toLowerCase();
+    const cleanEmail = String(parsed?.email || '').trim().toLowerCase();
+    const cleanToken = String(parsed?.token || '').trim();
+
+    if (!VALID_PORTALS.has(portal)) {
+      return jsonResponse({ error: 'Invalid authentication portal.' }, 400, headers);
+    }
+    if (!cleanEmail || cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return jsonResponse({ error: 'Please provide a valid email address.' }, 400, headers);
+    }
+    if (!/^\d{6}$/.test(cleanToken)) {
+      return jsonResponse(
+        { error: 'Please enter the 6-digit verification code sent to your email.' },
+        400,
+        headers
+      );
+    }
+
+    const secretKey =
+      getFirstKey(Deno.env.get('SUPABASE_SECRET_KEYS')) ||
+      getFirstKey(Deno.env.get('SUPABASE_SECRET_KEY')) ||
+      getFirstKey(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+    const publishableKey =
+      getFirstKey(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')) ||
+      getFirstKey(Deno.env.get('SUPABASE_PUBLISHABLE_KEY')) ||
+      getFirstKey(Deno.env.get('SUPABASE_ANON_KEY'));
+    const hashPepper = Deno.env.get('OTP_HASH_PEPPER')?.trim() || '';
+
+    if (!supabaseUrl || !secretKey || !publishableKey || hashPepper.length < MIN_PEPPER_LENGTH) {
+      return jsonResponse({ error: 'Verification service is temporarily unavailable.' }, 503, headers);
+    }
+
+    const rawCfIp = req.headers.get('cf-connecting-ip')?.trim() || '';
+    const hasValidCfIp = isValidIpAddress(rawCfIp);
+    if (isHosted && !hasValidCfIp) {
+      return jsonResponse({ error: 'Unable to verify request origin.' }, 403, headers);
+    }
+
+    const trustedIp = hasValidCfIp ? rawCfIp : 'local-dev-ip';
+    const ipHash = await hmacSha256Hex(hashPepper, `portal-otp:verify:${portal}:ip`, trustedIp);
+    const emailHash = await hmacSha256Hex(
+      hashPepper,
+      `portal-otp:verify:${portal}:email`,
+      cleanEmail
+    );
+    const adminClient = createClient(supabaseUrl, secretKey);
+
+    const { data: ipAllowed, error: ipErr } = await adminClient.rpc(
+      'check_and_record_portal_otp_rate_limit',
+      { p_bucket_key: `verify:${portal}:ip:${ipHash}`, p_max_requests: 10, p_window_seconds: 60 }
+    );
+    if (ipErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+    if (!ipAllowed) {
+      return jsonResponse(
+        { error: 'Too many verification attempts. Please wait and try again.' },
+        429,
+        headers
+      );
+    }
+
+    const { data: emailAllowed, error: emailErr } = await adminClient.rpc(
+      'check_and_record_portal_otp_rate_limit',
+      { p_bucket_key: `verify:${portal}:email:${emailHash}`, p_max_requests: 5, p_window_seconds: 60 }
+    );
+    if (emailErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+    if (!emailAllowed) {
+      return jsonResponse(
+        { error: 'Too many verification attempts. Please wait and try again.' },
+        429,
+        headers
+      );
+    }
+
+    let expectedAdminId: string | null = null;
+    let ownerId: string | null = null;
+
+    if (portal === 'admin') {
+      const { data: adminId, error: adminErr } = await adminClient.rpc(
+        'find_unique_admin_by_email',
+        { p_email: cleanEmail }
+      );
+      if (adminErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+      if (!adminId) return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
+      expectedAdminId = String(adminId);
+    } else if (portal === 'owner') {
+      const { data: foundOwnerId, error: ownerErr } = await adminClient.rpc(
+        'find_unique_owner_by_email',
+        { p_email: cleanEmail }
+      );
+      if (ownerErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+      if (!foundOwnerId) {
+        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
+      }
+      ownerId = String(foundOwnerId);
+    } else {
+      const { data: buyerEligible, error: buyerErr } = await adminClient.rpc(
+        'check_buyer_otp_eligibility',
+        { p_email: cleanEmail }
+      );
+      if (buyerErr) return jsonResponse({ error: 'Unable to verify code right now.' }, 503, headers);
+      if (!buyerEligible) {
+        return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
+      }
+    }
+
+    const publicClient = createClient(supabaseUrl, publishableKey);
+    const { data: verifyData, error: verifyErr } = await publicClient.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'email',
+    });
+
+    if (
+      verifyErr ||
+      !verifyData?.user ||
+      !verifyData?.session?.access_token ||
+      !verifyData?.session?.refresh_token
+    ) {
+      return jsonResponse({ error: 'Invalid or expired verification code.' }, 401, headers);
+    }
+
+    const verifiedUserId = String(verifyData.user.id || '').trim();
+    const verifiedEmail = String(verifyData.user.email || '').trim().toLowerCase();
+    const tokenClaims = extractJwtClaimsFromSupabaseToken(verifyData.session.access_token);
+    const tokenSub = String(tokenClaims?.sub || '').trim();
+    const sessionId = String(tokenClaims?.session_id || '').trim();
+
+    if (
+      !UUID_REGEX.test(verifiedUserId) ||
+      !verifiedEmail ||
+      verifiedEmail !== cleanEmail ||
+      tokenSub !== verifiedUserId ||
+      !UUID_REGEX.test(sessionId) ||
+      (portal === 'admin' && verifiedUserId !== expectedAdminId)
+    ) {
+      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500, headers);
+    }
+
+    const { error: challengeErr } = await adminClient.rpc(
+      'record_verified_portal_otp_challenge',
+      {
+        p_user_id: verifiedUserId,
+        p_portal: portal,
+        p_session_id: sessionId,
+        p_owner_id: ownerId,
+        p_ttl_seconds: 120,
+      }
+    );
+
+    if (challengeErr) {
+      console.error(
+        JSON.stringify({ requestId, code: challengeErr.code || 'CHALLENGE_RECORD_ERR' })
+      );
+      return jsonResponse({ error: 'Could not finalize verification. Please try again.' }, 500, headers);
+    }
+
+    return jsonResponse(
+      {
+        session: {
+          access_token: verifyData.session.access_token,
+          refresh_token: verifyData.session.refresh_token,
+        },
+      },
+      200,
+      headers
+    );
+  } catch {
+    console.error(JSON.stringify({ requestId, code: 'UNHANDLED_VERIFY_EDGE_ERR' }));
+    return jsonResponse({ error: 'Unable to process verification request.' }, 500, headers);
+  }
+});
