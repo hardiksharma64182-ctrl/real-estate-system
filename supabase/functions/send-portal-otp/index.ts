@@ -13,9 +13,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://real-estate-system-nine.vercel.app',
   'https://real-estate-system-kmp7y3www-asaas2.vercel.app',
+  'http://localhost:5173',
 ];
 const LOCAL_DEV_ORIGINS = [
-  'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:4173',
   'http://127.0.0.1:4173',
@@ -65,7 +65,8 @@ function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string
     'Cache-Control': 'no-store, no-cache, must-revalidate',
     Pragma: 'no-cache',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers':
+      'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
   };
 
   if (origin && originAllowed) {
@@ -147,7 +148,7 @@ Deno.serve(async (req) => {
   }
 
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers });
+    return new Response(null, { status: 204, headers });
   }
 
   if (req.method !== 'POST') {
@@ -232,7 +233,12 @@ Deno.serve(async (req) => {
       'check_and_record_portal_otp_rate_limit',
       { p_bucket_key: `send:${portal}:ip:${ipHash}`, p_max_requests: 10, p_window_seconds: 60 }
     );
-    if (ipErr || !ipAllowed) {
+    if (ipErr) {
+      console.error(JSON.stringify({ requestId, portal, code: ipErr.code || 'IP_RATE_LIMIT_ERR' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+    if (!ipAllowed) {
+      console.warn(JSON.stringify({ requestId, portal, code: 'IP_RATE_LIMITED' }));
       return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
@@ -259,45 +265,57 @@ Deno.serve(async (req) => {
     }
 
     if (lookupErr) {
-      console.error(JSON.stringify({ requestId, code: 'PORTAL_ELIGIBILITY_LOOKUP_ERR' }));
+      console.error(JSON.stringify({ requestId, portal, code: 'PORTAL_ELIGIBILITY_LOOKUP_ERR' }));
       return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
     }
 
-    if (isEligible) {
-      const emailHash = await hmacSha256Hex(
-        hashPepper,
-        `portal-otp:send:${portal}:email`,
-        cleanEmail
-      );
-      const { data: emailAllowed, error: emailErr } = await adminClient.rpc(
-        'check_and_record_portal_otp_rate_limit',
-        { p_bucket_key: `send:${portal}:email:${emailHash}`, p_max_requests: 1, p_window_seconds: 60 }
-      );
-      if (!emailErr && emailAllowed) {
-        const publicClient = createClient(supabaseUrl, publishableKey);
-        const regMeta =
-          portal === 'customer' && parsed?.metadata && typeof parsed.metadata === 'object'
-            ? {
-                name: String((parsed.metadata as Record<string, unknown>).name || '').slice(0, 120),
-                phone: String((parsed.metadata as Record<string, unknown>).phone || '').slice(0, 40),
-                address: String((parsed.metadata as Record<string, unknown>).address || '').slice(0, 200),
-                budget_range: String(
-                  (parsed.metadata as Record<string, unknown>).budget_range || '$1M - $3M'
-                ).slice(0, 40),
-              }
-            : undefined;
+    if (!isEligible) {
+      console.warn(JSON.stringify({ requestId, portal, code: 'PORTAL_INELIGIBLE' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
 
-        const { error: otpErr } = await publicClient.auth.signInWithOtp({
-          email: cleanEmail,
-          options: {
-            shouldCreateUser: portal !== 'admin',
-            ...(regMeta ? { data: regMeta } : {}),
-          },
-        });
-        if (otpErr) {
-          console.error(JSON.stringify({ requestId, code: otpErr.code || 'OTP_DISPATCH_ERR' }));
-        }
-      }
+    const emailHash = await hmacSha256Hex(
+      hashPepper,
+      `portal-otp:send:${portal}:email`,
+      cleanEmail
+    );
+    const { data: emailAllowed, error: emailErr } = await adminClient.rpc(
+      'check_and_record_portal_otp_rate_limit',
+      { p_bucket_key: `send:${portal}:email:${emailHash}`, p_max_requests: 1, p_window_seconds: 60 }
+    );
+    if (emailErr) {
+      console.error(
+        JSON.stringify({ requestId, portal, code: emailErr.code || 'EMAIL_COOLDOWN_ERR' })
+      );
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+    if (!emailAllowed) {
+      console.warn(JSON.stringify({ requestId, portal, code: 'EMAIL_COOLDOWN_ACTIVE' }));
+      return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
+    }
+
+    const publicClient = createClient(supabaseUrl, publishableKey);
+    const regMeta =
+      portal === 'customer' && parsed?.metadata && typeof parsed.metadata === 'object'
+        ? {
+            name: String((parsed.metadata as Record<string, unknown>).name || '').slice(0, 120),
+            phone: String((parsed.metadata as Record<string, unknown>).phone || '').slice(0, 40),
+            address: String((parsed.metadata as Record<string, unknown>).address || '').slice(0, 200),
+            budget_range: String(
+              (parsed.metadata as Record<string, unknown>).budget_range || '$1M - $3M'
+            ).slice(0, 40),
+          }
+        : undefined;
+
+    const { error: otpErr } = await publicClient.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: portal !== 'admin',
+        ...(regMeta ? { data: regMeta } : {}),
+      },
+    });
+    if (otpErr) {
+      console.error(JSON.stringify({ requestId, portal, code: otpErr.code || 'OTP_DISPATCH_ERR' }));
     }
 
     return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
