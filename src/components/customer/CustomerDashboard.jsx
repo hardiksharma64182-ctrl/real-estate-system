@@ -6,6 +6,7 @@ import { PropertyDetailsModal } from '../properties/PropertyDetailsModal';
 import { BookingModal } from '../bookings/BookingModal';
 import { StatusBadge, TypeBadge } from '../common/Badge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import {
   User,
   Heart,
@@ -55,8 +56,9 @@ export const CustomerDashboard = () => {
   const [favoritesLoading, setFavoritesLoading] = useState(true);
   const [togglingFavId, setTogglingFavId] = useState(null);
 
-  // Cancelling state
+  // Cancelling & broken-image tracking state
   const [cancellingId, setCancellingId] = useState(null);
+  const [failedImages, setFailedImages] = useState({});
 
   // Buyer profile state
   const [profileSaving, setProfileSaving] = useState(false);
@@ -457,19 +459,36 @@ export const CustomerDashboard = () => {
                 {filteredBrowseProperties.map((prop) => {
                   const isFav = favoriteIds.includes(prop.id);
                   const isToggling = togglingFavId === prop.id;
+                  const propImg = getPrimaryPropertyImage(prop);
+                  const imgBroken = propImg && failedImages[prop.id] === propImg;
                   return (
                     <article
                       key={prop.id}
                       className="rounded-3xl luxury-card hover:border-amber-400/50 transition-all overflow-hidden flex flex-col justify-between"
                     >
                       <div>
-                        <div className="relative aspect-[16/10] bg-slate-800">
-                          <img
-                            src={prop.image}
-                            alt={prop.name}
-                            className="w-full h-full object-cover cursor-pointer"
-                            onClick={() => setSelectedProperty(prop)}
-                          />
+                        <div className="relative aspect-[16/10] bg-[#040d0a]">
+                          {propImg && !imgBroken ? (
+                            <img
+                              src={propImg}
+                              alt={prop.name}
+                              onError={() =>
+                                setFailedImages((prev) => ({ ...prev, [prop.id]: propImg }))
+                              }
+                              className="w-full h-full object-cover cursor-pointer"
+                              onClick={() => setSelectedProperty(prop)}
+                            />
+                          ) : (
+                            <div
+                              onClick={() => setSelectedProperty(prop)}
+                              className="w-full h-full flex flex-col items-center justify-center text-slate-400 cursor-pointer"
+                            >
+                              <Building className="w-8 h-8 text-amber-400/50 mb-1" />
+                              <span className="text-[11px] font-semibold">
+                                Image Unavailable
+                              </span>
+                            </div>
+                          )}
                           <div className="absolute top-3 left-3 flex items-center gap-1.5">
                             <TypeBadge type={prop.type} className="bg-white/95" />
                             <StatusBadge status={prop.availability} />
@@ -596,6 +615,8 @@ export const CustomerDashboard = () => {
               <div className="space-y-4">
                 {filteredMyBookings.map((b) => {
                   const prop = properties.find((p) => p.id === b.property_id);
+                  const bookingPropImg = prop ? getPrimaryPropertyImage(prop) : null;
+                  const bookingImgBroken = bookingPropImg && failedImages[prop?.id] === bookingPropImg;
 
                   return (
                     <article
@@ -603,10 +624,13 @@ export const CustomerDashboard = () => {
                       className="p-5 sm:p-6 rounded-3xl luxury-card flex flex-col lg:flex-row lg:items-center justify-between gap-5"
                     >
                       <div className="flex items-start gap-4 min-w-0">
-                        {prop?.image ? (
+                        {bookingPropImg && !bookingImgBroken ? (
                           <img
-                            src={prop.image}
+                            src={bookingPropImg}
                             alt={prop.name}
+                            onError={() =>
+                              setFailedImages((prev) => ({ ...prev, [prop.id]: bookingPropImg }))
+                            }
                             className="w-20 h-20 rounded-2xl object-cover shrink-0 border border-slate-700 cursor-pointer"
                             onClick={() => setSelectedProperty(prop)}
                           />
@@ -720,19 +744,34 @@ export const CustomerDashboard = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {myFavoriteProperties.map((prop) => {
                   const isToggling = togglingFavId === prop.id;
+                  const favImg = getPrimaryPropertyImage(prop);
+                  const favBroken = favImg && failedImages[prop.id] === favImg;
                   return (
                     <article
                       key={prop.id}
                       className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col justify-between"
                     >
                       <div>
-                        <div className="relative aspect-[16/10] bg-slate-800">
-                          <img
-                            src={prop.image}
-                            alt={prop.name}
-                            className="w-full h-full object-cover cursor-pointer"
-                            onClick={() => setSelectedProperty(prop)}
-                          />
+                        <div className="relative aspect-[16/10] bg-[#040d0a]">
+                          {favImg && !favBroken ? (
+                            <img
+                              src={favImg}
+                              alt={prop.name}
+                              onError={() =>
+                                setFailedImages((prev) => ({ ...prev, [prop.id]: favImg }))
+                              }
+                              className="w-full h-full object-cover cursor-pointer"
+                              onClick={() => setSelectedProperty(prop)}
+                            />
+                          ) : (
+                            <div
+                              onClick={() => setSelectedProperty(prop)}
+                              className="w-full h-full flex flex-col items-center justify-center text-slate-400 cursor-pointer"
+                            >
+                              <Building className="w-8 h-8 text-amber-400/50 mb-1" />
+                              <span className="text-[11px] font-semibold">Image Unavailable</span>
+                            </div>
+                          )}
                           <div className="absolute top-3 left-3 flex items-center gap-1.5">
                             <TypeBadge type={prop.type} className="bg-white/95" />
                             <StatusBadge status={prop.availability} />

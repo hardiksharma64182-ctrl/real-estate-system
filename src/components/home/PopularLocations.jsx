@@ -1,5 +1,6 @@
 ﻿import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import { MapPin, ArrowRight } from 'lucide-react';
 
 export const PopularLocations = () => {
@@ -10,26 +11,20 @@ export const PopularLocations = () => {
       const name = (property.location || '').trim();
       if (!name) return groups;
 
+      const resolvedImg = getPrimaryPropertyImage(property) || '';
+
       if (!groups[name]) {
         groups[name] = {
           name,
           count: 0,
-          image:
-            property.image_url ||
-            property.image ||
-            property.photo ||
-            (Array.isArray(property.images) ? property.images[0] : ''),
+          image: resolvedImg,
         };
       }
 
       groups[name].count += 1;
 
-      if (!groups[name].image) {
-        groups[name].image =
-          property.image_url ||
-          property.image ||
-          property.photo ||
-          (Array.isArray(property.images) ? property.images[0] : '');
+      if (!groups[name].image && resolvedImg) {
+        groups[name].image = resolvedImg;
       }
 
       return groups;

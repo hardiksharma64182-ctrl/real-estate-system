@@ -1,7 +1,8 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { dataService } from '../../services/dataService';
-import { X, Image, DollarSign, Home, Maximize2, User } from 'lucide-react';
+import { resolvePropertyImageUrl } from '../../utils/propertyImages';
+import { X, Image, ImageOff, DollarSign, Home, Maximize2, User } from 'lucide-react';
 
 export const PropertyFormModal = ({
   isOpen,
@@ -30,6 +31,7 @@ export const PropertyFormModal = ({
   });
 
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [previewFailedUrl, setPreviewFailedUrl] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -79,16 +81,21 @@ export const PropertyFormModal = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setError('');
     try {
       setUploadingImage(true);
       const uploadedUrl = await dataService.uploadPropertyImage(file);
+      setPreviewFailedUrl(null);
       setFormData((prev) => ({ ...prev, image: uploadedUrl }));
-    } catch {
-      setError('Could not process image. Please try another file or enter an image URL.');
+    } catch (err) {
+      setError(err?.message || 'Could not upload property image. Please verify file format (JPG, PNG, WebP) and storage settings.');
     } finally {
       setUploadingImage(false);
     }
   };
+
+  const resolvedPreviewUrl = resolvePropertyImageUrl(formData.image);
+  const showPreview = Boolean(resolvedPreviewUrl && previewFailedUrl !== resolvedPreviewUrl);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -316,15 +323,17 @@ export const PropertyFormModal = ({
 
             <div className="flex flex-col sm:flex-row gap-4 items-start">
               <div className="w-full sm:w-44 h-28 rounded-2xl overflow-hidden bg-[#040e0b] border border-emerald-900/80 shrink-0 relative">
-                {formData.image ? (
+                {showPreview ? (
                   <img
-                    src={formData.image}
+                    src={resolvedPreviewUrl}
                     alt="Preview"
+                    onError={() => setPreviewFailedUrl(resolvedPreviewUrl)}
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-500 text-xs">
-                    No Image
+                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-[11px] px-2 text-center">
+                    <ImageOff className="w-5 h-5 text-amber-400/60 mb-1" />
+                    <span>{resolvedPreviewUrl ? 'Invalid image URL' : 'No Image'}</span>
                   </div>
                 )}
                 {uploadingImage && (
@@ -337,13 +346,14 @@ export const PropertyFormModal = ({
               <div className="flex-1 space-y-3 w-full">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Upload from device (Supabase Storage):
+                    Upload from device (JPG, PNG, WebP up to 10MB):
                   </label>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingImage}
                     onChange={handleFileUpload}
-                    className="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer"
+                    className="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer disabled:opacity-60"
                   />
                 </div>
 
@@ -352,10 +362,18 @@ export const PropertyFormModal = ({
                   <input
                     type="url"
                     value={formData.image}
-                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                    placeholder="https://..."
+                    onChange={(e) => {
+                      setPreviewFailedUrl(null);
+                      setFormData({ ...formData, image: e.target.value });
+                    }}
+                    placeholder="https://example.com/villa.jpg"
                     className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-xs text-white focus:outline-none focus:border-amber-400"
                   />
+                  {resolvedPreviewUrl && previewFailedUrl === resolvedPreviewUrl && (
+                    <p className="text-[11px] text-amber-300 mt-1">
+                      This URL does not resolve to a loadable image file. Please paste a direct image URL or upload a photo.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

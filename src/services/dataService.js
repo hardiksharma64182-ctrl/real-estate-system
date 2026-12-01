@@ -639,16 +639,51 @@ export const dataService = {
       throw new Error('Please select an image first.');
     }
 
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxBytes = 10 * 1024 * 1024; // 10 MB
+
+    if (!allowedTypes.includes(file.type)) {
+      throw new Error('Unsupported image format. Please upload a JPG, PNG, or WebP image.');
+    }
+
+    if (file.size > maxBytes) {
+      throw new Error('Image exceeds the 10 MB upload limit. Please choose a smaller image.');
+    }
+
     const supabase = requireSupabase();
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+    const extMap = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
+    const rawExt = (file.name.split('.').pop() || '').toLowerCase();
+    const fileExt = ['jpg', 'jpeg', 'png', 'webp'].includes(rawExt)
+      ? rawExt
+      : extMap[file.type] || 'jpg';
+    const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 10)}.${fileExt}`;
     const filePath = `properties/${fileName}`;
 
     const { error } = await supabase.storage
       .from('property-images')
-      .upload(filePath, file);
+      .upload(filePath, file, {
+        contentType: file.type,
+        cacheControl: '3600',
+        upsert: false,
+      });
 
-    checkError(error);
+    if (error) {
+      if (
+        error.message?.toLowerCase().includes('bucket') ||
+        error.statusCode === '404'
+      ) {
+        const bucketErr = new Error(
+          'Storage bucket "property-images" is not provisioned in Supabase yet. Apply the storage migration before uploading files.'
+        );
+        bucketErr.code = error.code || error.statusCode;
+        throw bucketErr;
+      }
+      checkError(error);
+    }
 
     const { data } = supabase.storage
       .from('property-images')

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import { X, Calendar, Clock, User, Mail, Phone, MapPin, Building, Sparkles } from 'lucide-react';
 
 export const BookingModal = () => {
@@ -158,11 +159,20 @@ export const BookingModal = () => {
         {/* Selected Property Preview */}
         {currentProperty && (
           <div className="p-4 bg-slate-50 border-b border-slate-200/80 flex items-center gap-3.5">
-            <img
-              src={currentProperty.image}
-              alt={currentProperty.name}
-              className="w-16 h-14 rounded-xl object-cover shrink-0 border border-slate-200"
-            />
+            {getPrimaryPropertyImage(currentProperty) ? (
+              <img
+                src={getPrimaryPropertyImage(currentProperty)}
+                alt={currentProperty.name}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-16 h-14 rounded-xl object-cover shrink-0 border border-slate-200 bg-slate-200"
+              />
+            ) : (
+              <div className="w-16 h-14 rounded-xl bg-slate-200 flex items-center justify-center shrink-0 border border-slate-200">
+                <Building className="w-5 h-5 text-slate-400" />
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <h4 className="text-sm font-bold text-slate-900 truncate">
                 {currentProperty.name}

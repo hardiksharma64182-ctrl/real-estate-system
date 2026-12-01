@@ -1,6 +1,7 @@
 ﻿import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatDate } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import { StatusBadge } from '../common/Badge';
 import { X, Calendar, Clock, Building } from 'lucide-react';
 
@@ -77,6 +78,7 @@ export const MyBookingsModal = () => {
           ) : (
             userBookings.map((b) => {
               const prop = properties.find((p) => p.id === b.property_id);
+              const thumbUrl = prop ? getPrimaryPropertyImage(prop) : null;
 
               return (
                 <div
@@ -84,11 +86,14 @@ export const MyBookingsModal = () => {
                   className="p-5 rounded-2xl bg-[#0a2119] border border-emerald-900/70 hover:border-amber-400/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    {prop ? (
+                    {thumbUrl ? (
                       <img
-                        src={prop.image}
+                        src={thumbUrl}
                         alt={prop.name}
-                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-emerald-800 cursor-pointer"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-emerald-800 cursor-pointer bg-[#061410]"
                         onClick={() => {
                           setMyBookingsModalOpen(false);
                           setSelectedProperty(prop);

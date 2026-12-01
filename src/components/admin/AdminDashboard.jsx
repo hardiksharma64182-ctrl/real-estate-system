@@ -10,6 +10,7 @@ import { BookingsPage } from '../bookings/BookingsPage';
 import { StatusBadge, TypeBadge } from '../common/Badge';
 import { THEMES } from '../common/ThemeSelector';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import {
   Building,
   Users,
@@ -1341,21 +1342,26 @@ export const AdminDashboard = () => {
                 </p>
               </div>
             ) : (
-              recentListings.map((prop) => (
+              recentListings.map((prop) => {
+                const thumbUrl = getPrimaryPropertyImage(prop);
+                return (
                 <div
                   key={prop.id}
                   onClick={() => setSelectedProperty(prop)}
                   className="group p-3 rounded-2xl border border-emerald-900/60 hover:border-amber-400/50 bg-[#040d0a] transition-all cursor-pointer"
                 >
-                  <div className="aspect-[16/10] rounded-xl overflow-hidden mb-3 relative">
-                    {prop.image ? (
+                  <div className="aspect-[16/10] rounded-xl overflow-hidden mb-3 relative bg-[#081b15]">
+                    {thumbUrl ? (
                       <img
-                        src={prop.image}
+                        src={thumbUrl}
                         alt={prop.name}
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-[#081b15] text-slate-500">
+                      <div className="w-full h-full flex items-center justify-center text-slate-500">
                         <Building className="w-10 h-10" />
                       </div>
                     )}
@@ -1374,7 +1380,8 @@ export const AdminDashboard = () => {
                     <StatusBadge status={prop.availability} className="text-[10px] px-1.5 py-0.5" />
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

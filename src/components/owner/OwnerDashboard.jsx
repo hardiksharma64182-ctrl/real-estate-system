@@ -1,6 +1,8 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getSupabaseClient } from '../../services/supabaseClient';
+import { dataService } from '../../services/dataService';
+import { getPrimaryPropertyImage, resolvePropertyImageUrl } from '../../utils/propertyImages';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge, TypeBadge } from '../common/Badge';
 import { GoogleMapLocationPicker } from './GoogleMapLocationPicker';
@@ -21,7 +23,7 @@ import {
   BedDouble,
   Bath,
   Ruler,
-  Image as ImageIcon,
+  ImageOff,
   Building2,
   TrendingUp,
   Search,
@@ -75,6 +77,9 @@ export const OwnerDashboard = () => {
   const [form, setForm] = useState(initialForm);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [previewFailedUrl, setPreviewFailedUrl] = useState(null);
+  const [cardFailedImages, setCardFailedImages] = useState({});
 
   // Inline Quick Price & Availability editor state
   const [quickEditId, setQuickEditId] = useState(null);
@@ -183,6 +188,29 @@ export const OwnerDashboard = () => {
     }));
   };
 
+  const handleOwnerImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFormError('');
+    setUploadingImage(true);
+    try {
+      const uploadedUrl = await dataService.uploadPropertyImage(file);
+      setPreviewFailedUrl(null);
+      updateForm('image', uploadedUrl);
+      addToast({
+        type: 'success',
+        title: 'Image Uploaded',
+        message: 'Property image uploaded to Supabase Storage.',
+      });
+    } catch (err) {
+      const msg = err?.message || 'Could not upload property image.';
+      setFormError(msg);
+      addToast({ type: 'error', title: 'Upload Failed', message: msg });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handlePropertySave = async (event) => {
     event.preventDefault();
     setFormError('');
@@ -252,9 +280,7 @@ export const OwnerDashboard = () => {
       bedrooms: Math.max(0, Math.round(Number(form.bedrooms || 0))),
       bathrooms: Math.max(0, Math.round(Number(form.bathrooms || 1))),
       area_sqft: Math.max(0, Number(form.area_sqft || 1000)),
-      image:
-        form.image.trim() ||
-        'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80',
+      image: form.image.trim() || null,
       description: form.description.trim(),
       amenities: [],
       featured: false,
@@ -546,7 +572,8 @@ export const OwnerDashboard = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 {filteredProperties.map((property) => {
                   const title = property.name || property.title;
-                  const imgSrc = property.image || property.image_url;
+                  const imgSrc = getPrimaryPropertyImage(property);
+                  const isCardBroken = imgSrc && cardFailedImages[property.id] === imgSrc;
                   const propType = property.type || property.property_type;
                   const isQuickEditing = quickEditId === property.id;
 
@@ -556,16 +583,22 @@ export const OwnerDashboard = () => {
                       className="overflow-hidden rounded-3xl luxury-card hover:border-amber-400/45 transition-all flex flex-col justify-between"
                     >
                       <div>
-                        <div className="relative h-48 bg-slate-800">
-                          {imgSrc ? (
+                        <div className="relative h-48 bg-[#040d0a]">
+                          {imgSrc && !isCardBroken ? (
                             <img
                               src={imgSrc}
                               alt={title}
+                              onError={() =>
+                                setCardFailedImages((prev) => ({ ...prev, [property.id]: imgSrc }))
+                              }
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <div className="h-full flex items-center justify-center">
-                              <ImageIcon size={40} className="text-slate-500" />
+                            <div className="h-full flex flex-col items-center justify-center px-4 text-center text-slate-400">
+                              <ImageOff size={32} className="text-amber-400/60 mb-1.5" />
+                              <span className="text-[11px] font-semibold">
+                                Property Image Unavailable
+                              </span>
                             </div>
                           )}
                           <div className="absolute top-3 left-3">
@@ -881,7 +914,6 @@ export const OwnerDashboard = () => {
                 ['bedrooms', 'Bedrooms', 'number'],
                 ['bathrooms', 'Bathrooms', 'number'],
                 ['area_sqft', 'Area (sq.ft.)', 'number'],
-                ['image', 'Cover Image URL', 'url'],
               ].map(([field, label, type]) => (
                 <label key={field} className="block">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -898,6 +930,70 @@ export const OwnerDashboard = () => {
                   />
                 </label>
               ))}
+
+              {/* Property Image Upload + URL & Live Preview */}
+              <div className="md:col-span-2 rounded-2xl bg-[#040e0b] border border-emerald-900/70 p-4 space-y-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                  Property Cover Image
+                </span>
+                <div className="flex flex-col sm:flex-row gap-4 items-start">
+                  <div className="w-full sm:w-40 h-24 rounded-xl overflow-hidden bg-[#071611] border border-emerald-900/80 shrink-0 relative">
+                    {(() => {
+                      const previewUrl = resolvePropertyImageUrl(form.image);
+                      if (previewUrl && previewFailedUrl !== previewUrl) {
+                        return (
+                          <img
+                            src={previewUrl}
+                            alt="Cover preview"
+                            onError={() => setPreviewFailedUrl(previewUrl)}
+                            className="w-full h-full object-cover"
+                          />
+                        );
+                      }
+                      return (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-[11px] text-center px-2">
+                          <ImageOff className="w-5 h-5 text-amber-400/60 mb-1" />
+                          <span>{previewUrl ? 'Invalid image URL' : 'No image yet'}</span>
+                        </div>
+                      );
+                    })()}
+                    {uploadingImage && (
+                      <div className="absolute inset-0 bg-black/75 flex items-center justify-center text-amber-300 text-xs font-bold">
+                        Uploading...
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 w-full space-y-2.5">
+                    <div>
+                      <span className="text-[11px] font-semibold text-slate-300 block mb-1">
+                        Upload image from device (JPG, PNG, WebP up to 10MB)
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={uploadingImage}
+                        onChange={handleOwnerImageUpload}
+                        className="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-semibold text-slate-300 block mb-1">
+                        Or direct Image URL
+                      </span>
+                      <input
+                        type="url"
+                        value={form.image}
+                        onChange={(e) => {
+                          setPreviewFailedUrl(null);
+                          updateForm('image', e.target.value);
+                        }}
+                        placeholder="https://example.com/property.jpg"
+                        className="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               <GoogleMapLocationPicker
                 latitude={form.latitude}

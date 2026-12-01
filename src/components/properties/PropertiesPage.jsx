@@ -5,6 +5,7 @@ import { PropertyFormModal } from './PropertyFormModal';
 import { PropertyDetailsModal } from './PropertyDetailsModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { formatCurrency, formatNumber } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import { StatusBadge, TypeBadge } from '../common/Badge';
 import {
   Search,
@@ -368,15 +369,26 @@ export const PropertiesPage = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-emerald-950/80">
-                    {filteredProperties.map((prop) => (
+                    {filteredProperties.map((prop) => {
+                      const tableThumb = getPrimaryPropertyImage(prop);
+                      return (
                       <tr key={prop.id} className="hover:bg-emerald-950/35 transition-colors">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={prop.image}
-                              alt={prop.name}
-                              className="w-14 h-12 rounded-xl object-cover shrink-0 border border-emerald-900/70"
-                            />
+                            {tableThumb ? (
+                              <img
+                                src={tableThumb}
+                                alt={prop.name}
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                                className="w-14 h-12 rounded-xl object-cover shrink-0 border border-emerald-900/70 bg-[#040d0a]"
+                              />
+                            ) : (
+                              <div className="w-14 h-12 rounded-xl bg-[#040d0a] border border-emerald-900/70 flex items-center justify-center shrink-0">
+                                <Building className="w-5 h-5 text-slate-500" />
+                              </div>
+                            )}
                             <div>
                               <p
                                 onClick={() => setSelectedProperty(prop)}
@@ -443,7 +455,8 @@ export const PropertiesPage = () => {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

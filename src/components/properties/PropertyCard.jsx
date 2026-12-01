@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatNumber } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import { StatusBadge, TypeBadge } from '../common/Badge';
-import { MapPin, Bed, Bath, Maximize2, Calendar, Eye, Edit2, Trash2 } from 'lucide-react';
+import { MapPin, Bed, Bath, Maximize2, Calendar, Eye, Edit2, Trash2, ImageOff } from 'lucide-react';
 
 export const PropertyCard = ({
   property,
@@ -11,6 +12,9 @@ export const PropertyCard = ({
   showAdminActions = true,
 }) => {
   const { setSelectedProperty, setBookingProperty, currentUser } = useApp();
+  const imageUrl = getPrimaryPropertyImage(property);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const hasImage = Boolean(imageUrl && failedSrc !== imageUrl);
 
   const canManage =
     showAdminActions &&
@@ -19,18 +23,24 @@ export const PropertyCard = ({
 
   return (
     <div className="group luxury-card rounded-3xl hover:border-amber-400/50 transition-all duration-300 flex flex-col overflow-hidden hover:-translate-y-1.5">
-      {/* Property Image */}
-      <div className="relative aspect-[16/10] overflow-hidden bg-[#081712]">
-        <img
-          src={property.image}
-          alt={property.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-          loading="lazy"
-          onError={(e) => {
-            e.target.src =
-              'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1000&q=80';
-          }}
-        />
+      {/* Property Image Container */}
+      <div className="relative aspect-[16/10] overflow-hidden bg-[#061510]">
+        {hasImage ? (
+          <img
+            src={imageUrl}
+            alt={property.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+            loading="lazy"
+            onError={() => setFailedSrc(imageUrl)}
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#061813] to-[#040e0b] text-slate-400 px-4 text-center">
+            <ImageOff className="w-7 h-7 text-amber-400/60 mb-1.5" />
+            <span className="text-[11px] font-semibold tracking-wide text-slate-400">
+              Property Image Unavailable
+            </span>
+          </div>
+        )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-[#030b08]/90 via-transparent to-black/35 pointer-events-none" />
 
@@ -78,7 +88,6 @@ export const PropertyCard = ({
         </div>
 
         <div>
-          {/* Key Specs */}
           <div className="mt-4 pt-4 border-t border-emerald-900/60 grid grid-cols-3 gap-2 text-slate-300 text-xs">
             <div className="flex items-center gap-1.5">
               <Bed className="w-4 h-4 text-emerald-400" />
@@ -101,7 +110,6 @@ export const PropertyCard = ({
             </div>
           </div>
 
-          {/* Actions */}
           <div className="mt-4 pt-4 border-t border-emerald-900/60 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-1">
               <button

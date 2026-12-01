@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/Badge';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { formatDate, formatCurrency } from '../../utils/formatters';
+import { getPrimaryPropertyImage } from '../../utils/propertyImages';
 import {
   Calendar,
   Clock,
@@ -142,6 +143,7 @@ export const BookingsPage = () => {
           ) : (
             filteredBookings.map((b) => {
               const prop = properties.find((p) => p.id === b.property_id);
+              const propThumb = prop ? getPrimaryPropertyImage(prop) : null;
 
               return (
                 <div
@@ -153,13 +155,22 @@ export const BookingsPage = () => {
                     {prop ? (
                       <div
                         onClick={() => setSelectedProperty(prop)}
-                        className="relative w-full sm:w-36 h-24 rounded-2xl overflow-hidden shrink-0 border border-emerald-900/70 cursor-pointer group"
+                        className="relative w-full sm:w-36 h-24 rounded-2xl overflow-hidden shrink-0 border border-emerald-900/70 cursor-pointer group bg-[#081a14]"
                       >
-                        <img
-                          src={prop.image}
-                          alt={prop.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
+                        {propThumb ? (
+                          <img
+                            src={propThumb}
+                            alt={prop.name}
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Building className="w-6 h-6 text-slate-500" />
+                          </div>
+                        )}
                         <div className="absolute inset-0 bg-black/30 group-hover:bg-transparent transition-colors" />
                         <span className="absolute bottom-1.5 left-1.5 text-[10px] font-bold px-2 py-0.5 rounded bg-black/80 text-amber-300 border border-amber-400/30">
                           {formatCurrency(prop.price)}
