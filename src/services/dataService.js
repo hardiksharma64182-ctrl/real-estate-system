@@ -14,14 +14,12 @@ const requireSupabase = () => {
 
 const checkError = (error) => {
   if (error) {
-    if (import.meta.env.DEV) {
-      console.error('Supabase error:', {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-      });
-    }
+    console.error('Supabase error:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
     const err = new Error(error.message || 'Supabase database operation failed.');
     err.code = error.code;
     err.details = error.details;
@@ -133,21 +131,63 @@ export const dataService = {
   },
 
   async addProperty(propertyData) {
+    const parseCoordinate = (val, min, max) => {
+      if (val === '' || val === null || val === undefined) return null;
+      const num = Number(val);
+      return Number.isFinite(num) && num >= min && num <= max ? num : null;
+    };
+
+    const parsedLat = parseCoordinate(propertyData.latitude, -90, 90);
+    const parsedLng = parseCoordinate(propertyData.longitude, -180, 180);
+
     const newProperty = {
       ...propertyData,
       id: propertyData.id || generateId('prop'),
       price: Number(propertyData.price),
-      bedrooms: Number(propertyData.bedrooms) || 0,
-      bathrooms: Number(propertyData.bathrooms) || 1,
-      area_sqft: Number(propertyData.area_sqft) || 1000,
+      bedrooms: Math.max(0, Math.round(Number(propertyData.bedrooms ?? 0))),
+      bathrooms: Math.max(0, Math.round(Number(propertyData.bathrooms ?? 1))),
+      area_sqft: Math.max(0, Number(propertyData.area_sqft ?? 1000)),
+      ...(parsedLat !== null ? { latitude: parsedLat } : {}),
+      ...(parsedLng !== null ? { longitude: parsedLng } : {}),
       created_at: new Date().toISOString(),
     };
+
+    if (parsedLat === null) delete newProperty.latitude;
+    if (parsedLng === null) delete newProperty.longitude;
 
     return insertRow('properties', newProperty);
   },
 
   async updateProperty(id, propertyData) {
-    return updateRow('properties', id, propertyData);
+    const parseCoordinate = (val, min, max) => {
+      if (val === '' || val === null) return null;
+      if (val === undefined) return undefined;
+      const num = Number(val);
+      return Number.isFinite(num) && num >= min && num <= max ? num : undefined;
+    };
+
+    const sanitized = {
+      ...propertyData,
+      ...(propertyData.price !== undefined && { price: Number(propertyData.price) }),
+      ...(propertyData.bedrooms !== undefined && {
+        bedrooms: Math.max(0, Math.round(Number(propertyData.bedrooms ?? 0))),
+      }),
+      ...(propertyData.bathrooms !== undefined && {
+        bathrooms: Math.max(0, Math.round(Number(propertyData.bathrooms ?? 1))),
+      }),
+      ...(propertyData.area_sqft !== undefined && {
+        area_sqft: Math.max(0, Number(propertyData.area_sqft ?? 1000)),
+      }),
+    };
+
+    const latVal = parseCoordinate(propertyData.latitude, -90, 90);
+    const lngVal = parseCoordinate(propertyData.longitude, -180, 180);
+    if (latVal === undefined) delete sanitized.latitude;
+    else sanitized.latitude = latVal;
+    if (lngVal === undefined) delete sanitized.longitude;
+    else sanitized.longitude = lngVal;
+
+    return updateRow('properties', id, sanitized);
   },
 
   async deleteProperty(id) {

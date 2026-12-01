@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { getSupabaseClient } from '../../services/supabaseClient';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge, TypeBadge } from '../common/Badge';
+import { GoogleMapLocationPicker } from './GoogleMapLocationPicker';
 import {
   Home,
   Plus,
@@ -27,12 +28,15 @@ import {
   DollarSign,
   Phone,
   Mail,
+  AlertTriangle,
 } from 'lucide-react';
 
 const initialForm = {
   name: '',
   location: '',
   address: '',
+  latitude: '',
+  longitude: '',
   type: 'Apartment',
   price: '',
   availability: 'Available',
@@ -69,6 +73,7 @@ export const OwnerDashboard = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(initialForm);
+  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Inline Quick Price & Availability editor state
@@ -142,16 +147,20 @@ export const OwnerDashboard = () => {
   const openAddForm = () => {
     setEditingId(null);
     setForm(initialForm);
+    setFormError('');
     setShowForm(true);
   };
 
   const openEditForm = (property) => {
     if (String(property.owner_id) !== String(ownerId)) return;
     setEditingId(property.id);
+    setFormError('');
     setForm({
       name: property.name || property.title || '',
       location: property.location || '',
       address: property.address || '',
+      latitude: property.latitude ?? '',
+      longitude: property.longitude ?? '',
       type: property.type || property.property_type || 'Apartment',
       price: property.price ?? '',
       availability: property.availability || 'Available',
@@ -164,16 +173,71 @@ export const OwnerDashboard = () => {
     setShowForm(true);
   };
 
+  const handleMapLocationSelect = (updates) => {
+    setForm((prev) => ({
+      ...prev,
+      ...(updates.latitude !== undefined ? { latitude: updates.latitude } : {}),
+      ...(updates.longitude !== undefined ? { longitude: updates.longitude } : {}),
+      ...(updates.location !== undefined ? { location: updates.location } : {}),
+      ...(updates.address !== undefined ? { address: updates.address } : {}),
+    }));
+  };
+
   const handlePropertySave = async (event) => {
     event.preventDefault();
+    setFormError('');
+
+    if (!ownerId) {
+      const msg = 'Your owner profile is missing a linked owner_id. Ask an admin to link your account first.';
+      setFormError(msg);
+      addToast({ type: 'error', title: 'Owner Account Not Linked', message: msg });
+      return;
+    }
 
     if (!form.name.trim() || !form.location.trim() || !form.address.trim() || !form.price) {
+      const msg = 'Please fill in Property Name, City, Full Address, and Price.';
+      setFormError(msg);
       addToast({
         type: 'error',
         title: 'Missing Fields',
-        message: 'Please fill in Property Name, City, Full Address, and Price.',
+        message: msg,
       });
       return;
+    }
+
+    const numericPrice = Number(form.price);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      const msg = 'Price must be a valid positive number.';
+      setFormError(msg);
+      addToast({ type: 'error', title: 'Invalid Price', message: msg });
+      return;
+    }
+
+    const hasLat = form.latitude !== '' && form.latitude !== null && form.latitude !== undefined;
+    const hasLng = form.longitude !== '' && form.longitude !== null && form.longitude !== undefined;
+    if (hasLat !== hasLng) {
+      const msg = 'Please provide both Latitude and Longitude, or clear both coordinate fields.';
+      setFormError(msg);
+      addToast({ type: 'error', title: 'Incomplete Coordinates', message: msg });
+      return;
+    }
+
+    if (hasLat && hasLng) {
+      const latNum = Number(form.latitude);
+      const lngNum = Number(form.longitude);
+      if (
+        !Number.isFinite(latNum) ||
+        latNum < -90 ||
+        latNum > 90 ||
+        !Number.isFinite(lngNum) ||
+        lngNum < -180 ||
+        lngNum > 180
+      ) {
+        const msg = 'Latitude must be between -90 and 90, and Longitude between -180 and 180.';
+        setFormError(msg);
+        addToast({ type: 'error', title: 'Invalid Coordinates', message: msg });
+        return;
+      }
     }
 
     setSaving(true);
@@ -183,17 +247,19 @@ export const OwnerDashboard = () => {
       location: form.location.trim(),
       address: form.address.trim(),
       type: form.type,
-      price: Number(form.price),
+      price: numericPrice,
       availability: form.availability,
-      bedrooms: Number(form.bedrooms || 0),
-      bathrooms: Number(form.bathrooms || 1),
-      area_sqft: Number(form.area_sqft || 1000),
+      bedrooms: Math.max(0, Math.round(Number(form.bedrooms || 0))),
+      bathrooms: Math.max(0, Math.round(Number(form.bathrooms || 1))),
+      area_sqft: Math.max(0, Number(form.area_sqft || 1000)),
       image:
         form.image.trim() ||
         'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80',
       description: form.description.trim(),
       amenities: [],
       featured: false,
+      latitude: hasLat ? Number(form.latitude) : null,
+      longitude: hasLng ? Number(form.longitude) : null,
     };
 
     try {
@@ -208,9 +274,19 @@ export const OwnerDashboard = () => {
       }
       setShowForm(false);
       setForm(initialForm);
+      setFormError('');
       setEditingId(null);
     } catch (error) {
-      console.error(error);
+      console.error('Owner property save failed:', {
+        code: error?.code,
+        message: error?.message,
+        details: error?.details,
+        hint: error?.hint,
+      });
+      const detailText = [error?.code && `[${error.code}]`, error?.message, error?.hint]
+        .filter(Boolean)
+        .join(' ');
+      setFormError(detailText || 'Could not save property. Please check your details and permissions.');
     } finally {
       setSaving(false);
     }
@@ -788,6 +864,13 @@ export const OwnerDashboard = () => {
               </button>
             </div>
 
+            {formError && (
+              <div className="mb-5 p-3.5 rounded-2xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div className="flex-1 leading-relaxed">{formError}</div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {[
                 ['name', 'Property Name *', 'text'],
@@ -806,7 +889,7 @@ export const OwnerDashboard = () => {
                   <input
                     type={type}
                     min={type === 'number' ? '0' : undefined}
-                    step={field === 'bathrooms' ? '0.5' : undefined}
+                    step={field === 'bedrooms' || field === 'bathrooms' ? '1' : undefined}
                     value={form[field]}
                     onChange={(e) => updateForm(field, e.target.value)}
                     required={['name', 'location', 'address', 'price'].includes(field)}
@@ -814,6 +897,14 @@ export const OwnerDashboard = () => {
                   />
                 </label>
               ))}
+
+              <GoogleMapLocationPicker
+                latitude={form.latitude}
+                longitude={form.longitude}
+                address={form.address}
+                location={form.location}
+                onSelectLocation={handleMapLocationSelect}
+              />
 
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-300">

@@ -235,6 +235,16 @@ export const AppProvider = ({ children }) => {
   };
 
   // CRUD Operations with Data Service
+  const formatSupabaseErrorMessage = (err, fallback) => {
+    if (!err) return fallback;
+    const parts = [];
+    if (err.code) parts.push(`[${err.code}]`);
+    if (err.message) parts.push(err.message);
+    if (err.details) parts.push(err.details);
+    if (err.hint) parts.push(`Hint: ${err.hint}`);
+    return parts.length > 0 ? parts.join(' ') : fallback;
+  };
+
   const addProperty = async (data) => {
     try {
       const created = await dataService.addProperty(data);
@@ -246,7 +256,17 @@ export const AppProvider = ({ children }) => {
       });
       return created;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to add property.' });
+      console.error('addProperty error:', {
+        code: err?.code,
+        message: err?.message,
+        details: err?.details,
+        hint: err?.hint,
+      });
+      addToast({
+        type: 'error',
+        title: 'Failed to Add Property',
+        message: formatSupabaseErrorMessage(err, 'Failed to add property.'),
+      });
       throw err;
     }
   };
@@ -262,7 +282,17 @@ export const AppProvider = ({ children }) => {
       });
       return updated;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to update property.' });
+      console.error('updateProperty error:', {
+        code: err?.code,
+        message: err?.message,
+        details: err?.details,
+        hint: err?.hint,
+      });
+      addToast({
+        type: 'error',
+        title: 'Failed to Update Property',
+        message: formatSupabaseErrorMessage(err, 'Failed to update property.'),
+      });
       throw err;
     }
   };
