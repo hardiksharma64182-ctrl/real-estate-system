@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { Building2, KeyRound, ShieldCheck, Home, User, X, ArrowRight } from 'lucide-react';
+import { Building2, Lock, ShieldCheck, Home, User, X, ArrowRight } from 'lucide-react';
 
 export const AuthModal = () => {
   const { authModalOpen, setAuthModalOpen } = useApp();
@@ -34,9 +34,9 @@ export const AuthModal = () => {
               LuxeEstate Portals
             </span>
           </div>
-          <h2 className="text-xl font-bold tracking-tight">Passwordless Email OTP Sign In</h2>
+          <h2 className="text-xl font-bold tracking-tight">Portal Sign In</h2>
           <p className="text-xs text-slate-300 mt-1">
-            Select your portal to authenticate securely with a one-time 6-digit email code.
+            Select your portal to authenticate securely with your email and password.
           </p>
         </div>
 
@@ -50,7 +50,7 @@ export const AuthModal = () => {
               <User className="w-5 h-5 text-amber-600" />
               <div>
                 <div className="text-sm font-bold text-slate-900">Buyer Lounge</div>
-                <div className="text-xs text-slate-500">Sign in or register with Email OTP</div>
+                <div className="text-xs text-slate-500">Sign in or register with email & password</div>
               </div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-400" />
@@ -65,7 +65,7 @@ export const AuthModal = () => {
               <Home className="w-5 h-5 text-emerald-600" />
               <div>
                 <div className="text-sm font-bold text-slate-900">Owner Portal</div>
-                <div className="text-xs text-slate-500">Admin-registered owners via Email OTP</div>
+                <div className="text-xs text-slate-500">Sign in to manage properties & bookings</div>
               </div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-400" />
@@ -80,15 +80,15 @@ export const AuthModal = () => {
               <ShieldCheck className="w-5 h-5 text-slate-700" />
               <div>
                 <div className="text-sm font-bold text-slate-900">Admin Console</div>
-                <div className="text-xs text-slate-500">Authorized administrators via Email OTP</div>
+                <div className="text-xs text-slate-500">Authorized administrators sign in</div>
               </div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-400" />
           </button>
 
           <div className="pt-2 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>Protected by server-verified 6-digit Email OTP</span>
+            <Lock className="w-3.5 h-3.5" />
+            <span>Protected by email & password authentication</span>
           </div>
         </div>
       </div>

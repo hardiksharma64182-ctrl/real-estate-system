@@ -117,7 +117,14 @@ export const authService = {
         );
       }
 
-      // â”€â”€ Step 4: Build and persist session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+      if (userRole === 'owner' && !profile.owner_id) {
+        await supabase.auth.signOut();
+        throw new Error(
+          'Access Denied: Your owner profile is not linked to an owner record. Please contact an administrator.'
+        );
+      }
+
+      // ── Step 4: Build and persist session ──────────────────────────────
       const authenticatedUser = {
         id: user.id,
         email: user.email,
@@ -145,171 +152,6 @@ export const authService = {
   },
 
   /**
-   * Passwordless Email OTP: Request 6-digit login code via secure Edge Function
-   * Never calls signInWithOtp() directly from the browser.
-   */
-  async sendPortalOtp(portal, email, metadata = null) {
-    if (!['admin', 'owner', 'customer'].includes(portal)) {
-      throw new Error('Invalid authentication portal.');
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const supabase = getSupabaseClient();
-
-    if (!supabase) {
-      throw new Error('Supabase is not configured. Please try again later.');
-    }
-
-    const { data, error: invokeErr } = await supabase.functions.invoke('send-portal-otp', {
-      body: { portal, email: cleanEmail, ...(metadata ? { metadata } : {}) },
-    });
-
-    if (invokeErr) {
-      throw new Error(
-        invokeErr.message || 'Unable to process verification request. Please try again.'
-      );
-    }
-
-    return {
-      success: true,
-      email: cleanEmail,
-      message:
-        data?.message ||
-        'If this email is eligible for this portal, a 6-digit verification code has been sent.',
-    };
-  },
-
-  /**
-   * Passwordless Email OTP: Verify 6-digit code server-side, establish session,
-   * and validate/activate the portal-specific profile.
-   */
-  async verifyPortalOtp(portal, email, token, registrationData = null) {
-    if (!['admin', 'owner', 'customer'].includes(portal)) {
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error('Invalid authentication portal.');
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanToken = token.trim();
-
-    if (!/^\d{6}$/.test(cleanToken)) {
-      throw new Error('Please enter the 6-digit verification code sent to your email.');
-    }
-
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error('Supabase is not configured. Please try again later.');
-    }
-
-    const { data: verifyData, error: verifyErr } = await supabase.functions.invoke(
-      'verify-portal-otp',
-      {
-        body: { portal, email: cleanEmail, token: cleanToken },
-      }
-    );
-
-    if (verifyErr) {
-      await supabase.auth.signOut().catch(() => {});
-      localStorage.removeItem(CURRENT_USER_KEY);
-      let errMsg = 'Invalid or expired verification code.';
-      try {
-        const ctxBody = await verifyErr.context?.json?.();
-        if (ctxBody?.error) errMsg = ctxBody.error;
-      } catch {
-        if (verifyErr.message) errMsg = verifyErr.message;
-      }
-      throw new Error(errMsg);
-    }
-
-    if (!verifyData?.session?.access_token || !verifyData?.session?.refresh_token) {
-      await supabase.auth.signOut().catch(() => {});
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error('Verification failed: no user session returned.');
-    }
-
-    const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
-      access_token: verifyData.session.access_token,
-      refresh_token: verifyData.session.refresh_token,
-    });
-
-    if (sessionErr || !sessionData?.user) {
-      await supabase.auth.signOut().catch(() => {});
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error(sessionErr?.message || 'Could not establish verified session.');
-    }
-
-    const { data: synced, error: syncErr } = await supabase.rpc('sync_verified_portal_profile', {
-      p_portal: portal,
-      p_name: registrationData?.name || null,
-      p_phone: registrationData?.phone || null,
-      p_address: registrationData?.address || null,
-      p_budget_range: registrationData?.budget_range || null,
-    });
-
-    if (syncErr || !synced) {
-      await supabase.auth.signOut().catch(() => {});
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error(
-        syncErr?.message ||
-          `Access Denied: This email is not authorized for the ${portal} portal.`
-      );
-    }
-
-    const { profile, error: profileErr } = await this._fetchProfile(
-      supabase,
-      sessionData.user.id
-    );
-
-    if (
-      profileErr ||
-      !profile ||
-      profile.role !== portal ||
-      (portal === 'owner' && !profile.owner_id)
-    ) {
-      await supabase.auth.signOut().catch(() => {});
-      localStorage.removeItem(CURRENT_USER_KEY);
-      throw new Error(
-        `Access Denied: Account role is not authorized for the ${portal} portal.`
-      );
-    }
-
-    const authenticatedUser = {
-      id: sessionData.user.id,
-      email: sessionData.user.email,
-      name: profile.name || sessionData.user.email.split('@')[0],
-      role: profile.role,
-      avatar:
-        profile.avatar ||
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
-      phone: profile.phone || '',
-      title: profile.title || '',
-      address: profile.address || '',
-      budget_range: profile.budget_range || '$1M - $3M',
-      agent_id: profile.agent_id || null,
-      customer_id: profile.customer_id || null,
-      owner_id: profile.owner_id || null,
-    };
-
-    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(authenticatedUser));
-    return authenticatedUser;
-  },
-
-  /**
-   * Passwordless Email OTP: Request 6-digit login code for Owner portal
-   */
-  async sendOwnerOtp(email) {
-    return this.sendPortalOtp('owner', email);
-  },
-
-  /**
-   * Passwordless Email OTP: Verify 6-digit code and establish authenticated Owner session
-   */
-  async verifyOwnerOtp(email, token) {
-    return this.verifyPortalOtp('owner', email, token);
-  },
-
-  /**
    * Register a new Customer in the database
    */
   async registerCustomer(data) {
@@ -334,6 +176,8 @@ export const authService = {
           name: data.name,
           role: 'customer',
           phone: data.phone || '',
+          address: data.address || '',
+          budget_range: data.budget_range || '$1M - $3M',
         },
       },
     });
