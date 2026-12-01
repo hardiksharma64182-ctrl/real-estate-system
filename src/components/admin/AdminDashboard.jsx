@@ -43,7 +43,6 @@ export const AdminDashboard = () => {
     properties,
     owners,
     agents,
-    customers,
     bookings,
     updateBookingStatus,
     setSelectedProperty,
@@ -108,7 +107,7 @@ export const AdminDashboard = () => {
 
   useEffect(() => {
     if (adminSection === 'payments') loadPayments();
-    if (adminSection === 'settings') loadProfiles();
+    if (adminSection === 'overview' || adminSection === 'settings') loadProfiles();
   }, [adminSection, loadPayments, loadProfiles]);
 
   const handleLinkOwnerProfile = async (profileId, ownerId) => {
@@ -823,7 +822,7 @@ export const AdminDashboard = () => {
   const availableProperties = properties.filter((p) => p.availability === 'Available').length;
   const totalOwners = owners.length;
   const totalAgents = agents.length;
-  const totalCustomers = customers.length;
+  const totalBuyers = profiles.filter((p) => p.role === 'customer').length;
   const totalBookings = bookings.length;
   const pendingBookings = bookings.filter((b) => b.status === 'Pending').length;
   const approvedBookings = bookings.filter((b) => b.status === 'Approved').length;
@@ -896,7 +895,10 @@ export const AdminDashboard = () => {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={refreshData}
+              onClick={() => {
+                refreshData();
+                loadProfiles();
+              }}
               className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
               title="Refresh database"
             >
@@ -957,7 +959,7 @@ export const AdminDashboard = () => {
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
               Total Buyers
             </span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{totalCustomers}</div>
+            <div className="text-2xl font-black text-slate-900 mt-1">{totalBuyers}</div>
             <span className="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Registered Buyers</span>
           </div>
 
