@@ -265,6 +265,93 @@ export const dataService = {
     return deleteRow('owners', id);
   },
 
+  async linkProfileToOwner(profileId, ownerId) {
+    const supabase = requireSupabase();
+    if (!profileId) {
+      throw new Error('User profile ID is required.');
+    }
+
+    const { data: existingProfile, error: findErr } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', profileId)
+      .maybeSingle();
+
+    checkError(findErr);
+
+    if (!existingProfile) {
+      throw new Error('User profile not found.');
+    }
+
+    if (existingProfile.role === 'admin') {
+      throw new Error('Administrator profiles cannot be linked or converted to owner accounts.');
+    }
+
+    const nextRole = ownerId ? 'owner' : 'customer';
+    return updateRow('profiles', profileId, {
+      owner_id: ownerId || null,
+      role: nextRole,
+    });
+  },
+
+  async createAndLinkOwnerForProfile(profile) {
+    const supabase = requireSupabase();
+    const profileId = profile?.id;
+    const cleanEmail = String(profile?.email || '').trim().toLowerCase();
+    const cleanName = String(profile?.name || '').trim() || cleanEmail.split('@')[0];
+
+    if (!profileId || !cleanEmail) {
+      throw new Error('Valid profile ID and email are required to create and link an owner.');
+    }
+
+    if (profile.role === 'admin') {
+      throw new Error('Administrator profiles cannot be linked or converted to owner accounts.');
+    }
+
+    const { data: existingOwner, error: lookupErr } = await supabase
+      .from('owners')
+      .select('*')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+
+    if (lookupErr && lookupErr.code !== 'PGRST116') {
+      checkError(lookupErr);
+    }
+
+    let targetOwner = existingOwner;
+    let createdNewOwner = false;
+
+    if (!targetOwner) {
+      const newOwnerRecord = {
+        id: generateId('own'),
+        name: cleanName,
+        email: cleanEmail,
+        phone: profile.phone ? String(profile.phone).trim() || null : null,
+        address: profile.address ? String(profile.address).trim() || null : null,
+        notes: 'Created and linked from user profile via Admin Portal.',
+        created_at: new Date().toISOString(),
+      };
+      targetOwner = await insertRow('owners', newOwnerRecord);
+      createdNewOwner = true;
+    }
+
+    try {
+      const updatedProfile = await this.linkProfileToOwner(profileId, targetOwner.id);
+      return { owner: targetOwner, profile: updatedProfile, createdNewOwner };
+    } catch (linkError) {
+      if (createdNewOwner && targetOwner?.id) {
+        try {
+          await supabase.from('owners').delete().eq('id', targetOwner.id);
+        } catch (rollbackErr) {
+          if (import.meta.env.DEV) {
+            console.error('Owner rollback failed:', rollbackErr);
+          }
+        }
+      }
+      throw linkError;
+    }
+  },
+
   // ===================== AGENTS (REMOVED) =====================
 
   async getAgents() {
