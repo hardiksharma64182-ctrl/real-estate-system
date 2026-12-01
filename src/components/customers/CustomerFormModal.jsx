@@ -54,7 +54,7 @@ export const CustomerFormModal = ({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.email) {
-      setError('Customer name and email are required.');
+      setError('Buyer name and email are required.');
       return;
     }
 
@@ -66,7 +66,7 @@ export const CustomerFormModal = ({
       }
       onClose();
     } catch (err) {
-      setError('Failed to save customer record.');
+      setError('Failed to save buyer profile.');
     }
   };
 
@@ -76,10 +76,10 @@ export const CustomerFormModal = ({
         <div className="bg-slate-900 text-white p-6 sm:p-7 flex items-center justify-between">
           <div>
             <span className="text-xs uppercase tracking-widest text-amber-400 font-bold block mb-1">
-              Client Directory
+              Buyer Directory
             </span>
             <h2 className="text-xl font-bold tracking-tight">
-              {isEditing ? 'Edit Customer Record' : 'Register New Customer'}
+              {isEditing ? 'Edit Buyer Profile' : 'Register New Buyer'}
             </h2>
           </div>
           <button
@@ -98,7 +98,7 @@ export const CustomerFormModal = ({
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Customer Full Name *</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Buyer Full Name *</label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
@@ -213,7 +213,7 @@ export const CustomerFormModal = ({
               type="submit"
               className="px-5 py-2 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition-all cursor-pointer"
             >
-              {isEditing ? 'Save Changes' : 'Register Customer'}
+              {isEditing ? 'Save Changes' : 'Register Buyer'}
             </button>
           </div>
         </form>

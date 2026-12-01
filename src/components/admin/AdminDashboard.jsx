@@ -226,7 +226,7 @@ export const AdminDashboard = () => {
     const handleExportPayments = () => {
       exportCsvReport(
         `luxe-estate-payments-${new Date().toISOString().slice(0, 10)}.csv`,
-        ['Transaction ID', 'Property', 'Customer', 'Email', 'Amount', 'Method', 'Status', 'Is Demo', 'Date'],
+        ['Transaction ID', 'Property', 'Buyer', 'Email', 'Amount', 'Method', 'Status', 'Is Demo', 'Date'],
         filteredPayments.map((p) => [
           p.transaction_id || p.id,
           p.property_name || p.property_id || '-',
@@ -364,7 +364,7 @@ export const AdminDashboard = () => {
                   type="text"
                   value={paymentSearch}
                   onChange={(e) => setPaymentSearch(e.target.value)}
-                  placeholder="Search by client, property, or transaction ID..."
+                  placeholder="Search by buyer, property, or transaction ID..."
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                 />
               </div>
@@ -391,7 +391,7 @@ export const AdminDashboard = () => {
                   <tr>
                     <th className="px-4 py-3">Transaction</th>
                     <th className="px-4 py-3">Property</th>
-                    <th className="px-4 py-3">Client</th>
+                    <th className="px-4 py-3">Buyer</th>
                     <th className="px-4 py-3">Amount</th>
                     <th className="px-4 py-3">Environment</th>
                     <th className="px-4 py-3">Status</th>
@@ -795,7 +795,7 @@ export const AdminDashboard = () => {
             <span className="text-[11px] text-slate-500 mt-0.5 block">Registered Owners</span>
           </div>
 
-          {/* 4. Total Customers */}
+          {/* 4. Total Buyers */}
           <div
             onClick={() => setAdminSection('customers')}
             className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer group"
@@ -804,10 +804,10 @@ export const AdminDashboard = () => {
               <UserCheck className="w-5 h-5" />
             </div>
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-              Total Customers
+              Total Buyers
             </span>
             <div className="text-2xl font-black text-slate-900 mt-1">{totalCustomers}</div>
-            <span className="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Registered Customers</span>
+            <span className="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Registered Buyers</span>
           </div>
 
           {/* 5. Total Bookings */}
@@ -973,7 +973,7 @@ export const AdminDashboard = () => {
             <div>
               <h3 className="text-lg font-bold text-slate-900">Recent Booking Requests</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Manage upcoming customer walkthrough requests and approve or reject with one click.
+                Manage upcoming buyer walkthrough requests and approve or reject with one click.
               </p>
             </div>
             <button
@@ -990,7 +990,7 @@ export const AdminDashboard = () => {
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Property</th>
-                  <th className="px-4 py-3">Client</th>
+                  <th className="px-4 py-3">Buyer</th>
                   <th className="px-4 py-3">Date & Slot</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Instant Action</th>
@@ -1003,7 +1003,7 @@ export const AdminDashboard = () => {
                       <Calendar className="w-9 h-9 text-slate-400 mx-auto mb-3" />
                       <p className="text-sm font-bold text-slate-700">No Bookings Available Yet</p>
                       <p className="text-xs text-slate-500 mt-1">
-                        Customer bookings will appear here once received.
+                        Buyer bookings will appear here once received.
                       </p>
                     </td>
                   </tr>

@@ -56,7 +56,7 @@ export const CustomerLoginPage = () => {
     }
 
     if (activeTab === 'register' && !regData.name.trim()) {
-      setError('Full name is required to register your Buyer profile.');
+      setError('Full name is required to register your Buyer Profile.');
       return;
     }
 
@@ -121,7 +121,7 @@ export const CustomerLoginPage = () => {
 
       addToast({
         type: 'success',
-        title: activeTab === 'register' ? 'Client Account Activated' : 'Client Lounge Authenticated',
+        title: activeTab === 'register' ? 'Buyer Profile Activated' : 'Buyer Login Successful',
         message: `Welcome, ${authenticatedUser.name}. Your private portfolio and viewings are ready.`,
       });
 
@@ -190,7 +190,7 @@ export const CustomerLoginPage = () => {
                 <span className="text-2xl font-light tracking-widest text-amber-500">ESTATE</span>
               </div>
               <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold -mt-1">
-                Client Lounge
+                Buyer Portal
               </p>
             </div>
           </Link>
@@ -203,7 +203,7 @@ export const CustomerLoginPage = () => {
             {step === 'otp'
               ? 'Verify 6-Digit Code'
               : activeTab === 'login'
-              ? 'Buyer Lounge Sign In'
+              ? 'Buyer Login'
               : 'Register New Buyer Profile'}
           </h2>
           <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
@@ -211,7 +211,7 @@ export const CustomerLoginPage = () => {
               ? `Enter the 6-digit verification code sent to ${activeEmail}.`
               : activeTab === 'login'
               ? 'Enter your email to receive a one-time 6-digit verification code.'
-              : 'Enter your details and verify your email with a 6-digit OTP to activate your Buyer profile.'}
+              : 'Enter your details and verify your email with a 6-digit OTP to activate your Buyer Profile.'}
           </p>
 
           {step === 'form' && (
@@ -228,7 +228,7 @@ export const CustomerLoginPage = () => {
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Buyer Sign In
+                Buyer Login
               </button>
               <button
                 type="button"
@@ -242,7 +242,7 @@ export const CustomerLoginPage = () => {
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Register Profile
+                Buyer Profile
               </button>
             </div>
           )}

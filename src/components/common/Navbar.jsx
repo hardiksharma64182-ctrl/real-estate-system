@@ -57,7 +57,7 @@ export const Navbar = () => {
     { to: '/', label: 'Home' },
     { to: '/properties', label: 'Properties' },
     { to: '/owners', label: 'Owners' },
-    { to: '/customers', label: 'Customers' },
+    { to: '/customers', label: 'Buyers' },
     {
       to: '/bookings',
       label: 'Bookings',
@@ -75,8 +75,13 @@ export const Navbar = () => {
   const getDashboardLabel = () => {
     if (!currentUser) return 'Sign In';
     if (currentUser.role === 'admin') return 'Admin Dashboard';
-    if (currentUser.role === 'owner') return 'Agent Workspace';
-    return 'Client Lounge';
+    if (currentUser.role === 'owner') return 'Owner Dashboard';
+    return 'Buyer Dashboard';
+  };
+
+  const getRoleDisplayLabel = (role) => {
+    if (role === 'customer') return 'Buyer';
+    return role;
   };
 
   return (
@@ -198,7 +203,7 @@ export const Navbar = () => {
                       {currentUser.name.split(' ')[0]}
                     </p>
                     <span className="text-[10px] uppercase font-bold text-amber-600 tracking-wider">
-                      {currentUser.role}
+                      {getRoleDisplayLabel(currentUser.role)}
                     </span>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -211,7 +216,7 @@ export const Navbar = () => {
                       <p className="text-xs font-bold text-slate-900">{currentUser.name}</p>
                       <p className="text-[11px] text-slate-500 truncate">{currentUser.email}</p>
                       <span className="inline-block mt-1 text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                        {currentUser.role.toUpperCase()} ACCOUNT
+                        {getRoleDisplayLabel(currentUser.role).toUpperCase()} ACCOUNT
                       </span>
                     </div>
 

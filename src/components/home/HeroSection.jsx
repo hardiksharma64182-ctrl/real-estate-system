@@ -151,7 +151,7 @@ export const HeroSection = () => {
           </div>
           <div>
             <div className="text-2xl sm:text-3xl font-extrabold text-amber-400 tracking-tight">{customers.length}</div>
-            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Registered Customers</div>
+            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Registered Buyers</div>
           </div>
         </div>
       </div>

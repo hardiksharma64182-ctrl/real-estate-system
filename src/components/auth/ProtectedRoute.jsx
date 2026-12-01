@@ -43,8 +43,9 @@ export const ProtectedRoute = ({ children, allowedRoles = [] }) => {
 
   if (allowedRoles.length > 0 && !allowedRoles.includes(currentUser.role)) {
     const roleCapitalized =
-      currentUser.role.charAt(0).toUpperCase() +
-      currentUser.role.slice(1);
+      currentUser.role === 'customer'
+        ? 'Buyer'
+        : currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
 
     let myDashboardPath = '/';
 

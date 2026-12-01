@@ -7,13 +7,13 @@ export const TestimonialsSection = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16">
           <span className="text-xs font-bold uppercase tracking-wider text-amber-600 block mb-2">
-            Client Experiences
+            Buyer Experiences
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
             Trusted by Buyers & Owners
           </h2>
           <p className="mt-3 text-sm text-slate-600">
-            Genuine customer feedback will appear here when reviews are available.
+            Genuine buyer feedback will appear here when reviews are available.
           </p>
         </div>
 
@@ -23,7 +23,7 @@ export const TestimonialsSection = () => {
             No Reviews Available Yet
           </h3>
           <p className="text-sm text-slate-500 mt-2">
-            Customer testimonials will be displayed here after genuine reviews are received.
+            Buyer testimonials will be displayed here after genuine reviews are received.
           </p>
         </div>
       </div>

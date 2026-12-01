@@ -20,7 +20,7 @@ export const AboutSection = () => {
     },
     {
       title: 'Centralized Management',
-      desc: 'Manage property listings, owners, agents, customers, and bookings in one platform.',
+      desc: 'Manage property listings, owners, agents, buyers, and bookings in one platform.',
     },
   ];
 
@@ -71,7 +71,7 @@ export const AboutSection = () => {
             </h2>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              LuxeEstate brings property listings, owner and agent profiles, customer management, and booking tools together in one platform. Explore available properties and manage real estate activities through a centralized system.
+              LuxeEstate brings property listings, owner and agent profiles, buyer management, and booking tools together in one platform. Explore available properties and manage real estate activities through a centralized system.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">

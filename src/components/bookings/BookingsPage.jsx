@@ -88,7 +88,7 @@ export const BookingsPage = () => {
               Booking Management
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Manage client property walkthrough requests, approve schedules, and assign dedicated brokers.
+              Manage buyer property walkthrough requests, approve schedules, and assign dedicated brokers.
             </p>
           </div>
 
@@ -140,7 +140,7 @@ export const BookingsPage = () => {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search booking or client..."
+                placeholder="Search booking or buyer..."
                 className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20"
               />
             </div>

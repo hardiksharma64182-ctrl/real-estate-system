@@ -50,8 +50,8 @@ export const MyBookingsModal = () => {
               <h2 className="text-xl font-bold tracking-tight">Scheduled Property Tours</h2>
               <p className="text-xs text-slate-300">
                 {currentUser?.role === 'admin'
-                  ? 'All platform client bookings (Admin View)'
-                  : `Tours requested by ${currentUser?.name || 'Customer'}`}
+                  ? 'All platform buyer bookings (Admin View)'
+                  : `Tours requested by ${currentUser?.name || 'Buyer'}`}
               </p>
             </div>
           </div>

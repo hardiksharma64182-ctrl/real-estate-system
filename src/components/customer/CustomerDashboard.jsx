@@ -240,8 +240,8 @@ export const CustomerDashboard = () => {
 
       addToast({
         type: 'success',
-        title: 'Profile Saved',
-        message: 'Your buyer profile has been updated in Supabase.',
+        title: 'Buyer Profile Saved',
+        message: 'Your Buyer Profile has been updated in Supabase.',
       });
     } catch (err) {
       addToast({
@@ -258,7 +258,7 @@ export const CustomerDashboard = () => {
     { id: 'browse', label: `Browse Properties (${availableProperties.length})`, icon: Search },
     { id: 'bookings', label: `My Bookings (${myBookings.length})`, icon: Calendar },
     { id: 'favorites', label: `Saved Favourites (${myFavoriteProperties.length})`, icon: Heart },
-    { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'profile', label: 'Buyer Profile', icon: User },
   ];
 
   return (
@@ -285,7 +285,7 @@ export const CustomerDashboard = () => {
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-amber-400" />
                 <span className="text-[11px] uppercase font-bold tracking-widest text-emerald-400">
-                  LUXE ESTATE • Buyer Sanctuary
+                  LUXE ESTATE • Buyer Dashboard
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">

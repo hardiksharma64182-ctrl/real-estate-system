@@ -68,10 +68,10 @@ export const CustomersPage = () => {
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Customers Management
+              Buyers
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Track registered clients, interested assets, purchase budgets, and enquiry history.
+              Track registered buyers, interested assets, purchase budgets, and enquiry history.
             </p>
           </div>
 
@@ -83,14 +83,14 @@ export const CustomersPage = () => {
             className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 text-amber-400" />
-            <span>Add New Customer</span>
+            <span>Add New Buyer</span>
           </button>
         </div>
 
         {/* Stats Row */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-            <span className="text-xs uppercase font-bold text-slate-400">Total Registered Clients</span>
+            <span className="text-xs uppercase font-bold text-slate-400">Total Registered Buyers</span>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-slate-900">{customers.length}</span>
               <span className="text-xs font-semibold text-emerald-600">Active Profiles</span>
@@ -126,7 +126,7 @@ export const CustomersPage = () => {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search customers by name, email, phone, or location..."
+              placeholder="Search buyers by name, email, phone, or location..."
               className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
             />
           </div>
@@ -171,14 +171,14 @@ export const CustomersPage = () => {
                           setFormModalOpen(true);
                         }}
                         className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors cursor-pointer"
-                        title="Edit Customer"
+                        title="Edit Buyer Profile"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => setCustomerToDelete(cust)}
                         className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-                        title="Delete Customer"
+                        title="Delete Buyer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -298,9 +298,9 @@ export const CustomersPage = () => {
       {/* Delete Confirmation */}
       <ConfirmModal
         isOpen={Boolean(customerToDelete)}
-        title="Remove Customer Record"
-        message={`Are you sure you want to remove client "${customerToDelete?.name}"?`}
-        confirmText="Yes, Remove Customer"
+        title="Remove Buyer Profile"
+        message={`Are you sure you want to remove buyer "${customerToDelete?.name}"?`}
+        confirmText="Yes, Remove Buyer"
         onConfirm={handleDeleteConfirm}
         onCancel={() => setCustomerToDelete(null)}
       />

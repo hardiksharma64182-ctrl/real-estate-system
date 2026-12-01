@@ -47,7 +47,7 @@ export const Footer = () => {
               </div>
             </div>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
-              Connecting discerning clients, property owners, and seasoned real estate agents across the globe with full lifecycle property management and transparent scheduling.
+              Connecting discerning buyers, property owners, and seasoned real estate agents across the globe with full lifecycle property management and transparent scheduling.
             </p>
             <div className="flex items-center gap-3 pt-2 text-xs text-slate-400">
               <span className="flex items-center gap-1 text-emerald-400">

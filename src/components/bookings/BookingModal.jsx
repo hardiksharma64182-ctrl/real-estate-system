@@ -180,7 +180,7 @@ export const BookingModal = () => {
           {/* Contact Details */}
           <div className="border-t border-slate-100 pt-4 space-y-3.5">
             <span className="text-xs uppercase font-bold text-slate-400 block tracking-wider">
-              Client Contact Information
+              Buyer Contact Information
             </span>
 
             <div>

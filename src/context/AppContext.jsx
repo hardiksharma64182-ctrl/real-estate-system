@@ -355,12 +355,12 @@ export const AppProvider = ({ children }) => {
       await refreshData();
       addToast({
         type: 'success',
-        title: 'Customer Registered',
-        message: `${data.name} added to customer directory.`,
+        title: 'Buyer Registered',
+        message: `${data.name} added to buyer directory.`,
       });
       return created;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to add customer.' });
+      addToast({ type: 'error', title: 'Error', message: 'Failed to add buyer.' });
       throw err;
     }
   };
@@ -371,12 +371,12 @@ export const AppProvider = ({ children }) => {
       await refreshData();
       addToast({
         type: 'success',
-        title: 'Customer Updated',
-        message: 'Customer information updated.',
+        title: 'Buyer Updated',
+        message: 'Buyer information updated.',
       });
       return updated;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to update customer.' });
+      addToast({ type: 'error', title: 'Error', message: 'Failed to update buyer.' });
       throw err;
     }
   };
@@ -387,11 +387,11 @@ export const AppProvider = ({ children }) => {
       await refreshData();
       addToast({
         type: 'info',
-        title: 'Customer Removed',
-        message: 'Customer record deleted.',
+        title: 'Buyer Removed',
+        message: 'Buyer record deleted.',
       });
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to delete customer.' });
+      addToast({ type: 'error', title: 'Error', message: 'Failed to delete buyer.' });
       throw err;
     }
   };
