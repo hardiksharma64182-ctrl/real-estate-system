@@ -490,10 +490,61 @@ export const dataService = {
   },
 
   async addBooking(bookingData) {
+    const supabase = requireSupabase();
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    if (authErr) {
+      checkError(authErr);
+    }
+
+    const authUser = authData?.user || null;
+    if (!authUser?.id) {
+      throw new Error('Please sign in to your Buyer account before submitting a tour request.');
+    }
+
+    const propertyId = String(bookingData.property_id || '').trim();
+    const visitDate = String(bookingData.visit_date || '').trim();
+    const timeSlot = String(bookingData.time_slot || '').trim();
+    const customerName = String(bookingData.customer_name || '').trim();
+    const customerEmail = String(
+      bookingData.customer_email || authUser.email || ''
+    )
+      .trim()
+      .toLowerCase();
+    const customerPhone = String(bookingData.customer_phone || '').trim();
+
+    if (!propertyId || !visitDate || !timeSlot || !customerName || !customerEmail || !customerPhone) {
+      throw new Error('Property, visit date, time slot, name, email, and phone are required.');
+    }
+
+    // Prevent duplicate active (Pending/Approved) booking for the same property, date, and time slot
+    const { data: existingDuplicates, error: dupErr } = await supabase
+      .from('bookings')
+      .select('id, status')
+      .eq('property_id', propertyId)
+      .eq('visit_date', visitDate)
+      .eq('time_slot', timeSlot)
+      .in('status', ['Pending', 'Approved'])
+      .or(`user_id.eq.${authUser.id},customer_email.ilike.${customerEmail}`)
+      .limit(1);
+
+    if (!dupErr && Array.isArray(existingDuplicates) && existingDuplicates.length > 0) {
+      throw new Error(
+        `You already have a ${existingDuplicates[0].status.toLowerCase()} tour request for this property on ${visitDate} (${timeSlot}).`
+      );
+    }
+
     const newBooking = {
-      ...bookingData,
       id: bookingData.id || generateId('bk'),
-      status: bookingData.status || 'Pending',
+      user_id: authUser.id,
+      property_id: propertyId,
+      customer_name: customerName,
+      customer_email: customerEmail,
+      customer_phone: customerPhone,
+      visit_date: visitDate,
+      time_slot: timeSlot,
+      agent_id: bookingData.agent_id || null,
+      status: 'Pending',
+      notes: bookingData.notes ? String(bookingData.notes).trim() : null,
       created_at: new Date().toISOString(),
     };
 

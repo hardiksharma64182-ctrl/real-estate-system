@@ -476,7 +476,17 @@ export const AppProvider = ({ children }) => {
       });
       return created;
     } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to submit booking request.' });
+      console.error('addBooking error:', {
+        code: err?.code,
+        message: err?.message,
+        details: err?.details,
+        hint: err?.hint,
+      });
+      addToast({
+        type: 'error',
+        title: 'Booking Request Failed',
+        message: formatSupabaseErrorMessage(err, 'Failed to submit booking request.'),
+      });
       throw err;
     }
   };

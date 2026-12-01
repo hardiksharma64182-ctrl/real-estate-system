@@ -8,9 +8,9 @@ export const BookingModal = () => {
     bookingProperty,
     setBookingProperty,
     properties,
+    bookings,
     currentUser,
     addBooking,
-    addToast,
   } = useApp();
 
   const [selectedPropId, setSelectedPropId] = useState('');
@@ -21,26 +21,27 @@ export const BookingModal = () => {
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   // Set minimum date to tomorrow
   const minDate = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 
   useEffect(() => {
-    if (bookingProperty) {
-      setSelectedPropId(bookingProperty.id);
-    } else if (properties.length > 0) {
-      setSelectedPropId(properties[0].id);
-    }
+    if (!bookingProperty) return;
+
+    setError('');
+    setSelectedPropId(bookingProperty.id);
 
     if (currentUser) {
       setCustomerName(currentUser.name || '');
       setCustomerEmail(currentUser.email || '');
+      setCustomerPhone(currentUser.phone || '');
     }
 
     // Default visit date to 3 days ahead
     const defaultDate = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
     setVisitDate(defaultDate);
-  }, [bookingProperty, properties, currentUser]);
+  }, [bookingProperty, currentUser]);
 
   if (!bookingProperty) return null;
 
@@ -48,35 +49,85 @@ export const BookingModal = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!currentProperty) {
+    if (submitting) return;
+    setError('');
+
+    if (!currentUser?.id) {
+      setError('Please sign in to your Buyer account before scheduling a tour.');
+      return;
+    }
+    if (!currentProperty?.id) {
       setError('Please select a property to visit.');
       return;
     }
-    if (!visitDate) {
-      setError('Please select a preferred visit date.');
+    if (!visitDate || visitDate < minDate) {
+      setError(`Please select a valid visit date on or after ${minDate}.`);
       return;
     }
-    if (!customerName || !customerEmail || !customerPhone) {
+
+    const cleanName = customerName.trim();
+    const cleanEmail = (currentUser?.email || customerEmail).trim().toLowerCase();
+    const cleanPhone = customerPhone.trim();
+
+    if (!cleanName || !cleanEmail || !cleanPhone) {
       setError('Please provide your name, email, and contact number.');
       return;
     }
 
+    const duplicate = bookings.find(
+      (b) =>
+        String(b.property_id) === String(currentProperty.id) &&
+        b.visit_date === visitDate &&
+        (b.time_slot || b.visit_time) === timeSlot &&
+        (b.status === 'Pending' || b.status === 'Approved') &&
+        ((currentUser?.id && b.user_id === currentUser.id) ||
+          b.customer_email?.toLowerCase() === cleanEmail)
+    );
+
+    if (duplicate) {
+      setError(
+        `You already have a ${duplicate.status.toLowerCase()} tour request for this property on ${visitDate} (${timeSlot}).`
+      );
+      return;
+    }
+
+    setSubmitting(true);
     try {
       await addBooking({
+        user_id: currentUser.id,
         property_id: currentProperty.id,
-        customer_name: customerName,
-        customer_email: customerEmail,
-        customer_phone: customerPhone,
+        customer_name: cleanName,
+        customer_email: cleanEmail,
+        customer_phone: cleanPhone,
         visit_date: visitDate,
         time_slot: timeSlot,
         agent_id: currentProperty.agent_id || null,
         status: 'Pending',
-        notes: notes || 'Private walkthrough request',
+        notes: notes.trim() || 'Private walkthrough request',
       });
 
+      setNotes('');
       setBookingProperty(null);
     } catch (err) {
-      setError('Could not submit booking request.');
+      console.error('Booking submission failed:', {
+        code: err?.code,
+        message: err?.message,
+        details: err?.details,
+        hint: err?.hint,
+      });
+
+      if (err?.code === '42501') {
+        setError(
+          `Permission denied by database security policy (${err.code}): ${err.message}. Apply the bookings RLS migration so authenticated buyers can insert and view their own bookings.`
+        );
+      } else {
+        const errorDetails = [err?.code && `[${err.code}]`, err?.message, err?.details, err?.hint]
+          .filter(Boolean)
+          .join(' ');
+        setError(errorDetails || 'Could not submit booking request.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -172,7 +223,7 @@ export const BookingModal = () => {
                 <option value="Morning (11:30 AM)">Morning (11:30 AM)</option>
                 <option value="Afternoon (2:00 PM)">Afternoon (2:00 PM)</option>
                 <option value="Afternoon (4:00 PM)">Afternoon (4:00 PM)</option>
-                <option value="Sunset Hour (6:00 PM)">Sunset Golden Hour (6:00 PM)</option>
+                <option value="Sunset Golden Hour (6:00 PM)">Sunset Golden Hour (6:00 PM)</option>
               </select>
             </div>
           </div>
@@ -207,8 +258,11 @@ export const BookingModal = () => {
                     type="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
+                    readOnly={Boolean(currentUser?.email)}
                     placeholder="j.reed@techcapital.io"
-                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                    className={`w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 ${
+                      currentUser?.email ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : ''
+                    }`}
                     required
                   />
                 </div>
@@ -254,10 +308,11 @@ export const BookingModal = () => {
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-2"
+              disabled={submitting}
+              className="px-6 py-2.5 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Calendar className="w-4 h-4 text-amber-400" />
-              <span>Confirm Tour Request</span>
+              <span>{submitting ? 'Submitting Request...' : 'Confirm Tour Request'}</span>
             </button>
           </div>
         </form>
