@@ -351,31 +351,31 @@ const PropertyDetailsContent = ({ property, owners, currentUser, onClose, onBook
       {/* Footer Actions */}
       <div className="p-6 bg-[#040f0b] border-t border-emerald-900/60 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          {canManage && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  if (onEdit) onEdit(property);
-                }}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0a231c] border border-emerald-800 text-slate-200 hover:border-amber-400/50 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Edit2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>Edit Property</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  if (onDelete) onDelete(property);
-                }}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </button>
-            </>
+          {canManage && onEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEdit(property);
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0a231c] border border-emerald-800 text-slate-200 hover:border-amber-400/50 flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-amber-400" />
+              <span>Edit Property</span>
+            </button>
+          )}
+          {canManage && onDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onDelete(property);
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
           )}
         </div>
 

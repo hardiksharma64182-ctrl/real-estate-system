@@ -69,6 +69,46 @@ const updateRow = async (table, id, changes) => {
   checkError(error);
 
   if (!data?.[0]) {
+    if (table === 'properties') {
+      const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: null }));
+      const user = authData?.user;
+      if (!user?.id) {
+        throw new Error('Authentication required: sign in as an Admin or property Owner to update properties.');
+      }
+
+      const [existingPropRes, profileRes] = await Promise.all([
+        supabase.from('properties').select('id, owner_id').eq('id', id).maybeSingle(),
+        supabase.from('profiles').select('role, owner_id').eq('id', user.id).maybeSingle(),
+      ]);
+
+      const existingProp = existingPropRes?.data;
+      const profile = profileRes?.data;
+
+      if (!existingProp) {
+        throw new Error(`Property "${id}" was not found.`);
+      }
+      if (profile?.role === 'customer') {
+        throw new Error('Permission denied: Buyer accounts cannot edit properties.');
+      }
+      if (profile?.role === 'admin') {
+        throw new Error(
+          'Update blocked by Supabase RLS: the Admin UPDATE policy ("Admins update properties") is missing on public.properties.'
+        );
+      }
+      if (profile?.role === 'owner') {
+        if (!profile.owner_id) {
+          throw new Error(
+            'Your owner profile is not linked to an owner_id. Ask an administrator to link your account.'
+          );
+        }
+        if (String(existingProp.owner_id || '') !== String(profile.owner_id)) {
+          throw new Error(
+            'Permission denied: you can only edit properties assigned to your own Owner account.'
+          );
+        }
+      }
+    }
+
     throw new Error(`Record not found or update not permitted in ${table}.`);
   }
 
@@ -137,6 +177,10 @@ export const dataService = {
   },
 
   async updateProperty(id, propertyData) {
+    if (!id || !String(id).trim()) {
+      throw new Error('Property ID is required to update a property.');
+    }
+
     const parseCoordinate = (val, min, max) => {
       if (val === '' || val === null) return null;
       if (val === undefined) return undefined;
@@ -144,19 +188,51 @@ export const dataService = {
       return Number.isFinite(num) && num >= min && num <= max ? num : undefined;
     };
 
-    const sanitized = {
-      ...propertyData,
-      ...(propertyData.price !== undefined && { price: Number(propertyData.price) }),
-      ...(propertyData.bedrooms !== undefined && {
-        bedrooms: Math.max(0, Math.round(Number(propertyData.bedrooms ?? 0))),
-      }),
-      ...(propertyData.bathrooms !== undefined && {
-        bathrooms: Math.max(0, Math.round(Number(propertyData.bathrooms ?? 1))),
-      }),
-      ...(propertyData.area_sqft !== undefined && {
-        area_sqft: Math.max(0, Number(propertyData.area_sqft ?? 1000)),
-      }),
-    };
+    const allowedFields = [
+      'name',
+      'location',
+      'address',
+      'price',
+      'type',
+      'bedrooms',
+      'bathrooms',
+      'area_sqft',
+      'availability',
+      'featured',
+      'owner_id',
+      'image',
+      'description',
+      'amenities',
+      'year_built',
+      'latitude',
+      'longitude',
+    ];
+
+    const sanitized = {};
+    for (const key of allowedFields) {
+      if (propertyData[key] !== undefined) {
+        sanitized[key] = propertyData[key];
+      }
+    }
+
+    if (sanitized.owner_id !== undefined) {
+      sanitized.owner_id = sanitized.owner_id ? String(sanitized.owner_id).trim() : null;
+    }
+    if (sanitized.image !== undefined) {
+      sanitized.image = sanitized.image ? String(sanitized.image).trim() : null;
+    }
+    if (sanitized.price !== undefined) {
+      sanitized.price = Number(sanitized.price);
+    }
+    if (sanitized.bedrooms !== undefined) {
+      sanitized.bedrooms = Math.max(0, Math.round(Number(sanitized.bedrooms ?? 0)));
+    }
+    if (sanitized.bathrooms !== undefined) {
+      sanitized.bathrooms = Math.max(0, Math.round(Number(sanitized.bathrooms ?? 1)));
+    }
+    if (sanitized.area_sqft !== undefined) {
+      sanitized.area_sqft = Math.max(0, Number(sanitized.area_sqft ?? 1000));
+    }
 
     const latVal = parseCoordinate(propertyData.latitude, -90, 90);
     const lngVal = parseCoordinate(propertyData.longitude, -180, 180);

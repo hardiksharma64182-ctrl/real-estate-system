@@ -40,14 +40,14 @@ export const PropertyFormModal = ({
         name: initialData.name || '',
         location: initialData.location || '',
         address: initialData.address || '',
-        price: initialData.price || '',
+        price: initialData.price ?? '',
         type: initialData.type || 'Villa',
-        bedrooms: initialData.bedrooms || 0,
-        bathrooms: initialData.bathrooms || 1,
-        area_sqft: initialData.area_sqft || 1000,
+        bedrooms: initialData.bedrooms ?? 0,
+        bathrooms: initialData.bathrooms ?? 1,
+        area_sqft: initialData.area_sqft ?? 1000,
         availability: initialData.availability || 'Available',
         featured: Boolean(initialData.featured),
-        owner_id: initialData.owner_id || (owners[0]?.id || ''),
+        owner_id: initialData.owner_id || '',
         image: initialData.image || '',
         description: initialData.description || '',
         amenities: Array.isArray(initialData.amenities)
@@ -104,13 +104,22 @@ export const PropertyFormModal = ({
       return;
     }
 
+    setError('');
     try {
       const payload = {
-        ...formData,
+        name: formData.name.trim(),
+        location: formData.location.trim(),
+        address: formData.address.trim(),
         price: Number(formData.price),
+        type: formData.type,
         bedrooms: Number(formData.bedrooms),
         bathrooms: Number(formData.bathrooms),
         area_sqft: Number(formData.area_sqft),
+        availability: formData.availability,
+        featured: Boolean(formData.featured),
+        owner_id: formData.owner_id ? formData.owner_id : null,
+        image: formData.image.trim() || null,
+        description: formData.description.trim(),
         amenities:
           typeof formData.amenities === 'string'
             ? formData.amenities.split(',').map((s) => s.trim()).filter(Boolean)
@@ -118,6 +127,8 @@ export const PropertyFormModal = ({
       };
 
       if (isEditing) {
+        if (initialData.latitude !== undefined) payload.latitude = initialData.latitude;
+        if (initialData.longitude !== undefined) payload.longitude = initialData.longitude;
         await updateProperty(initialData.id, payload);
       } else {
         await addProperty(payload);

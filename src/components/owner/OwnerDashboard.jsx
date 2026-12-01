@@ -270,6 +270,10 @@ export const OwnerDashboard = () => {
 
     setSaving(true);
 
+    const existingEditingProperty = editingId
+      ? myProperties.find((p) => String(p.id) === String(editingId))
+      : null;
+
     const payload = {
       name: form.name.trim(),
       location: form.location.trim(),
@@ -282,8 +286,8 @@ export const OwnerDashboard = () => {
       area_sqft: Math.max(0, Number(form.area_sqft || 1000)),
       image: form.image.trim() || null,
       description: form.description.trim(),
-      amenities: [],
-      featured: false,
+      amenities: existingEditingProperty?.amenities ?? [],
+      featured: Boolean(existingEditingProperty?.featured),
       latitude: hasLat ? Number(form.latitude) : null,
       longitude: hasLng ? Number(form.longitude) : null,
     };
