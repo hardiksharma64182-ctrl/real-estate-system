@@ -421,13 +421,51 @@ export const dataService = {
 
   // ===================== CUSTOMERS =====================
 
+  async getBuyerProfiles() {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, name, email, phone, address, budget_range, role, created_at')
+      .eq('role', 'customer')
+      .order('created_at', { ascending: false });
+
+    checkError(error);
+    return data ?? [];
+  },
+
   async getCustomers() {
     return fetchRows('customers');
   },
 
   async addCustomer(customerData) {
+    const supabase = requireSupabase();
+    const cleanEmail = String(customerData.email || '').trim().toLowerCase();
+    const cleanName = String(customerData.name || '').trim();
+
+    if (!cleanName || !cleanEmail) {
+      throw new Error('Buyer name and email are required.');
+    }
+
+    const { data: existingCustomer, error: lookupErr } = await supabase
+      .from('customers')
+      .select('id')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+
+    if (lookupErr && lookupErr.code !== 'PGRST116') {
+      checkError(lookupErr);
+    }
+
+    if (existingCustomer) {
+      const err = new Error('A CRM buyer record with this email address already exists.');
+      err.code = '23505';
+      throw err;
+    }
+
     const newCustomer = {
       ...customerData,
+      name: cleanName,
+      email: cleanEmail,
       id: customerData.id || generateId('cust'),
       registration_date:
         customerData.registration_date || new Date().toISOString().split('T')[0],

@@ -66,7 +66,7 @@ export const CustomerFormModal = ({
       }
       onClose();
     } catch (err) {
-      setError('Failed to save buyer profile.');
+      setError(err?.message || 'Failed to save buyer profile.');
     }
   };
 
