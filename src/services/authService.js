@@ -238,8 +238,13 @@ export const authService = {
       throw new Error('Supabase is not configured. Please try again later.');
     }
 
+    const redirectTo =
+      typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}/reset-password`
+        : 'https://real-estate-system-nine.vercel.app/reset-password';
+
     const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: 'https://real-estate-system-nine.vercel.app/reset-password',
+      redirectTo,
     });
 
     if (error) throw new Error(error.message);
@@ -308,7 +313,11 @@ export const authService = {
         !['admin', 'owner', 'customer'].includes(profile.role) ||
         (profile.role === 'owner' && !profile.owner_id)
       ) {
-        await supabase.auth.signOut().catch(() => {});
+        const isRecoveryRoute =
+          typeof window !== 'undefined' && window.location?.pathname === '/reset-password';
+        if (!isRecoveryRoute) {
+          await supabase.auth.signOut().catch(() => {});
+        }
         localStorage.removeItem(CURRENT_USER_KEY);
         return null;
       }

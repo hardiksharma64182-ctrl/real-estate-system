@@ -66,19 +66,38 @@ export function ResetPasswordPage() {
           return;
         }
 
-        // 1. Handle PKCE flow (?code=...)
+        // 1. Check if Supabase detectSessionInUrl already established a session
+        const { data: initialSessionData, error: initialSessionErr } =
+          await supabase.auth.getSession();
+        if (initialSessionErr) throw initialSessionErr;
+
+        if (initialSessionData?.session && mounted) {
+          setSessionReady(true);
+          setCheckingSession(false);
+          return;
+        }
+
+        // 2. Handle PKCE flow (?code=...) if auto-detection hasn't exchanged it yet
         const code = searchParams.get('code');
         if (code) {
           const { data, error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeErr) throw exchangeErr;
           if (data?.session && mounted) {
             setSessionReady(true);
             setCheckingSession(false);
             return;
           }
+          if (exchangeErr) {
+            const { data: postExchangeSession } = await supabase.auth.getSession();
+            if (postExchangeSession?.session && mounted) {
+              setSessionReady(true);
+              setCheckingSession(false);
+              return;
+            }
+            throw exchangeErr;
+          }
         }
 
-        // 2. Handle token_hash flow (?token_hash=...&type=recovery)
+        // 3. Handle token_hash flow (?token_hash=...&type=recovery)
         const tokenHash = searchParams.get('token_hash');
         const type = searchParams.get('type');
         if (tokenHash && type === 'recovery') {
@@ -92,16 +111,6 @@ export function ResetPasswordPage() {
             setCheckingSession(false);
             return;
           }
-        }
-
-        // 3. Check if Supabase detectSessionInUrl already established a session
-        const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
-        if (sessionErr) throw sessionErr;
-
-        if (sessionData?.session && mounted) {
-          setSessionReady(true);
-          setCheckingSession(false);
-          return;
         }
 
         // Small grace period for hash-fragment processing

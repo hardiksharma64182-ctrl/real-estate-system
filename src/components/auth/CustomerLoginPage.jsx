@@ -48,14 +48,8 @@ export const CustomerLoginPage = () => {
       setError('Please provide a valid email address.');
       return;
     }
-<<<<<<< HEAD
-
-    if (activeTab === 'register' && !regData.name.trim()) {
-      setError('Full name is required to register your Buyer Profile.');
-=======
     if (!loginPassword || loginPassword.length < 6) {
       setError('Password must be at least 6 characters.');
->>>>>>> b7a801e2cb52ecbc9f148ab64a774b8934abd39b
       return;
     }
 
@@ -66,11 +60,7 @@ export const CustomerLoginPage = () => {
 
       addToast({
         type: 'success',
-<<<<<<< HEAD
-        title: activeTab === 'register' ? 'Buyer Profile Activated' : 'Buyer Login Successful',
-=======
-        title: 'Client Lounge Authenticated',
->>>>>>> b7a801e2cb52ecbc9f148ab64a774b8934abd39b
+        title: 'Buyer Login Successful',
         message: `Welcome, ${authenticatedUser.name}. Your private portfolio and viewings are ready.`,
       });
 
@@ -126,8 +116,8 @@ export const CustomerLoginPage = () => {
 
       addToast({
         type: 'success',
-        title: 'Client Account Activated',
-        message: `Welcome to LuxeEstate Private Lounge, ${registeredUser.name}.`,
+        title: 'Buyer Profile Activated',
+        message: `Welcome to LuxeEstate Buyer Dashboard, ${registeredUser.name}.`,
       });
 
       navigate('/buyer/dashboard', { replace: true });
@@ -173,62 +163,14 @@ export const CustomerLoginPage = () => {
 
           <div className="mt-6 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold backdrop-blur-md">
             <Key className="w-4 h-4 text-amber-400" />
-            <span>Private Client Sanctuary</span>
+            <span>Passwordless & Direct Buyer Access</span>
           </div>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-white">
-<<<<<<< HEAD
-            {step === 'otp'
-              ? 'Verify 6-Digit Code'
-              : activeTab === 'login'
-              ? 'Buyer Login'
-              : 'Register New Buyer Profile'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
-            {step === 'otp'
-              ? `Enter the 6-digit verification code sent to ${activeEmail}.`
-              : activeTab === 'login'
-              ? 'Enter your email to receive a one-time 6-digit verification code.'
-              : 'Enter your details and verify your email with a 6-digit OTP to activate your Buyer Profile.'}
-          </p>
-
-          {step === 'form' && (
-            <div className="flex bg-slate-900 p-1 rounded-2xl mt-6 border border-slate-800 max-w-xs mx-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('login');
-                  setError('');
-                }}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                  activeTab === 'login'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Buyer Login
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('register');
-                  setError('');
-                }}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                  activeTab === 'register'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Buyer Profile
-              </button>
-            </div>
-          )}
-=======
-            {activeTab === 'login' ? 'Buyer Lounge Sign In' : 'Register New Buyer Profile'}
+            {activeTab === 'login' ? 'Buyer Login' : 'Register New Buyer Profile'}
           </h2>
           <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
             {activeTab === 'login'
-              ? 'Access your saved favourite properties, scheduled property visits, bookings, and personal profile.'
+              ? 'Access your saved favourite properties, scheduled property visits, bookings, and Buyer Profile.'
               : 'Create an exclusive account to book private viewings and curate custom luxury portfolios.'}
           </p>
 
@@ -245,7 +187,7 @@ export const CustomerLoginPage = () => {
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Buyer Sign In
+              Buyer Login
             </button>
             <button
               type="button"
@@ -259,10 +201,9 @@ export const CustomerLoginPage = () => {
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Register Profile
+              Buyer Profile
             </button>
           </div>
->>>>>>> b7a801e2cb52ecbc9f148ab64a774b8934abd39b
         </div>
 
         <div className="mt-6 bg-slate-900/90 backdrop-blur-xl py-8 px-6 sm:px-10 shadow-2xl rounded-3xl border border-slate-800 relative">
@@ -331,7 +272,7 @@ export const CustomerLoginPage = () => {
                 disabled={isLoading}
                 className="w-full py-3.5 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                <span>{isLoading ? 'Verifying Lounge Access...' : 'Enter Client Lounge'}</span>
+                <span>{isLoading ? 'Signing In...' : 'Enter Buyer Dashboard'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>

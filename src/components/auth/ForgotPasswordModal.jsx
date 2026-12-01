@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { authService } from '../../services/authService';
 import { Mail, CheckCircle2, AlertCircle, X, KeyRound, ArrowRight } from 'lucide-react';
 
@@ -6,6 +6,13 @@ export const ForgotPasswordModal = ({ isOpen, onClose, defaultEmail = '' }) => {
   const [email, setEmail] = useState(defaultEmail);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });
+
+  useEffect(() => {
+    if (isOpen) {
+      setEmail(defaultEmail || '');
+      setStatus({ type: '', message: '' });
+    }
+  }, [isOpen, defaultEmail]);
 
   if (!isOpen) return null;
 
