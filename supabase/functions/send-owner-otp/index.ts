@@ -23,8 +23,33 @@ const GENERIC_SUCCESS = {
 };
 
 function getFirstKey(raw: string | undefined): string {
-  if (!raw) return '';
-  return raw.split(',')[0]?.trim() || '';
+  const trimmed = raw?.trim() || '';
+  if (!trimmed) return '';
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const first = parsed.find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+        return first ? first.trim() : '';
+      }
+      if (parsed && typeof parsed === 'object') {
+        const record = parsed as Record<string, unknown>;
+        if (typeof record.default === 'string' && record.default.trim()) {
+          return record.default.trim();
+        }
+        const first = Object.values(record).find(
+          (v): v is string => typeof v === 'string' && v.trim().length > 0
+        );
+        return first ? first.trim() : '';
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  return trimmed.split(',')[0]?.trim() || '';
 }
 
 async function hmacSha256Hex(pepper: string, domain: string, value: string): Promise<string> {

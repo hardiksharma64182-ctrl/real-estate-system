@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { authService } from '../../services/authService';
+import { ForgotPasswordModal } from './ForgotPasswordModal';
 import {
   Home,
+  Lock,
   Mail,
-  KeyRound,
+  Eye,
+  EyeOff,
   ArrowRight,
   Building2,
   AlertCircle,
-  CheckCircle2,
-  RefreshCw,
-  ArrowLeft,
 } from 'lucide-react';
 
 export const OwnerLoginPage = () => {
@@ -19,20 +19,14 @@ export const OwnerLoginPage = () => {
   const location = useLocation();
   const { setCurrentUser, addToast } = useApp();
 
-  const [step, setStep] = useState('email'); // 'email' | 'otp'
   const [email, setEmail] = useState('');
-  const [otp, setOtp] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(location.state?.message || '');
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
 
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [resendCooldown]);
-
-  const handleSendOtp = async (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -42,40 +36,14 @@ export const OwnerLoginPage = () => {
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const res = await authService.sendOwnerOtp(cleanEmail);
-      setStep('otp');
-      setResendCooldown(30);
-      addToast({
-        type: 'success',
-        title: 'Verification Request Sent',
-        message:
-          res?.message ||
-          'If this email is registered as a Property Owner, a 6-digit verification code has been sent.',
-      });
-    } catch (err) {
-      setError(err.message || 'Could not send verification code.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanOtp = otp.trim();
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      setError('Please enter the 6-digit numeric code from your email.');
+    if (!password || password.length < 6) {
+      setError('Password must be at least 6 characters.');
       return;
     }
 
     setIsLoading(true);
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      setEmail(cleanEmail);
-      const authenticatedUser = await authService.verifyOwnerOtp(cleanEmail, cleanOtp);
+      const authenticatedUser = await authService.signIn(cleanEmail, password, 'owner');
       setCurrentUser(authenticatedUser);
 
       addToast({
@@ -86,28 +54,7 @@ export const OwnerLoginPage = () => {
 
       navigate('/owner/dashboard', { replace: true });
     } catch (err) {
-      setError(err.message || 'Invalid or expired OTP code. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    if (resendCooldown > 0 || isLoading) return;
-    setError('');
-    setIsLoading(true);
-    try {
-      const cleanEmail = email.trim().toLowerCase();
-      setEmail(cleanEmail);
-      await authService.sendOwnerOtp(cleanEmail);
-      setResendCooldown(30);
-      addToast({
-        type: 'info',
-        title: 'Code Resent',
-        message: 'A fresh 6-digit verification code has been sent to your email.',
-      });
-    } catch (err) {
-      setError(err.message || 'Could not resend verification code.');
+      setError(err.message || 'Login failed. Please verify your credentials.');
     } finally {
       setIsLoading(false);
     }
@@ -148,16 +95,14 @@ export const OwnerLoginPage = () => {
 
           <div className="mt-6 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold backdrop-blur-md">
             <Home className="w-4 h-4" />
-            <span>Passwordless Owner Access</span>
+            <span>Owner Access</span>
           </div>
 
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-white">
-            {step === 'email' ? 'Owner Email Sign In' : 'Verify 6-Digit Code'}
+            Owner Authentication
           </h2>
           <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
-            {step === 'email'
-              ? 'Enter your registered owner email to receive a one-time 6-digit verification code.'
-              : `Enter the 6-digit security code sent to ${email}.`}
+            Sign in to manage your properties and booking requests.
           </p>
         </div>
 
@@ -169,102 +114,68 @@ export const OwnerLoginPage = () => {
             </div>
           )}
 
-          {step === 'email' ? (
-            <form onSubmit={handleSendOtp} className="space-y-5">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Registered Owner Email *
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="owner@domain.com"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all font-mono"
-                    required
-                  />
-                </div>
+          <form onSubmit={handleLogin} className="space-y-5">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Registered Owner Email *
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="owner@domain.com"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all font-mono"
+                  required
+                />
               </div>
+            </div>
 
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <span>{isLoading ? 'Sending Verification Code...' : 'Send 6-Digit Email OTP'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-5">
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-emerald-300 min-w-0">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span className="truncate font-mono">{email}</span>
-                </div>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Password *
+                </label>
                 <button
                   type="button"
-                  onClick={() => {
-                    setStep('email');
-                    setOtp('');
-                    setResendCooldown(0);
-                    setError('');
-                  }}
-                  className="text-amber-400 hover:text-amber-300 font-semibold shrink-0 flex items-center gap-1 cursor-pointer"
+                  onClick={() => setForgotModalOpen(true)}
+                  className="text-xs text-emerald-400 hover:text-emerald-300 font-medium transition-colors cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Change
+                  Forgot password?
                 </button>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  6-Digit Verification Code *
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="000000"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-lg tracking-[0.4em] text-center text-white placeholder-slate-700 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all font-mono"
-                    required
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading || otp.length !== 6}
-                className="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <span>{isLoading ? 'Verifying Code...' : 'Verify & Enter Owner Dashboard'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <div className="text-center">
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all font-mono"
+                  required
+                />
                 <button
                   type="button"
-                  disabled={resendCooldown > 0 || isLoading}
-                  onClick={handleResend}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300 disabled:text-slate-500 cursor-pointer disabled:cursor-not-allowed"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-3 text-slate-500 hover:text-slate-300 p-0.5 rounded cursor-pointer"
+                  title={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>
-                    {resendCooldown > 0
-                      ? `Resend code in ${resendCooldown}s`
-                      : 'Resend 6-digit code'}
-                  </span>
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-            </form>
-          )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <span>{isLoading ? 'Authenticating...' : 'Enter Owner Dashboard'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
 
           <div className="mt-8 pt-6 border-t border-slate-800/80 flex flex-col gap-3 text-center text-xs text-slate-400">
             <span>Are you a Buyer?</span>
@@ -275,7 +186,7 @@ export const OwnerLoginPage = () => {
               Buyer Login Portal →
             </Link>
             <p className="text-slate-500">
-              Owner accounts are registered by the administrator and verified via Email OTP.
+              Owner accounts are created by the administrator.
             </p>
           </div>
         </div>
@@ -289,6 +200,12 @@ export const OwnerLoginPage = () => {
           </Link>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        isOpen={forgotModalOpen}
+        onClose={() => setForgotModalOpen(false)}
+        defaultEmail={email}
+      />
     </div>
   );
 };

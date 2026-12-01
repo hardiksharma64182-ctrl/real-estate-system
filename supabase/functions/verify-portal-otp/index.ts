@@ -27,7 +27,33 @@ const VALID_PORTALS = new Set(['admin', 'owner', 'customer']);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function getFirstKey(raw: string | undefined): string {
-  return raw ? raw.split(',')[0]?.trim() || '' : '';
+  const trimmed = raw?.trim() || '';
+  if (!trimmed) return '';
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const first = parsed.find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+        return first ? first.trim() : '';
+      }
+      if (parsed && typeof parsed === 'object') {
+        const record = parsed as Record<string, unknown>;
+        if (typeof record.default === 'string' && record.default.trim()) {
+          return record.default.trim();
+        }
+        const first = Object.values(record).find(
+          (v): v is string => typeof v === 'string' && v.trim().length > 0
+        );
+        return first ? first.trim() : '';
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  return trimmed.split(',')[0]?.trim() || '';
 }
 
 function isLocalSupabaseUrl(url: string): boolean {

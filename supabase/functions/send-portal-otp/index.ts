@@ -32,7 +32,33 @@ const GENERIC_SUCCESS = {
 };
 
 function getFirstKey(raw: string | undefined): string {
-  return raw ? raw.split(',')[0]?.trim() || '' : '';
+  const trimmed = raw?.trim() || '';
+  if (!trimmed) return '';
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const first = parsed.find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+        return first ? first.trim() : '';
+      }
+      if (parsed && typeof parsed === 'object') {
+        const record = parsed as Record<string, unknown>;
+        if (typeof record.default === 'string' && record.default.trim()) {
+          return record.default.trim();
+        }
+        const first = Object.values(record).find(
+          (v): v is string => typeof v === 'string' && v.trim().length > 0
+        );
+        return first ? first.trim() : '';
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  return trimmed.split(',')[0]?.trim() || '';
 }
 
 function isLocalSupabaseUrl(url: string): boolean {
@@ -134,6 +160,40 @@ async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string
     offset += c.byteLength;
   }
   return new TextDecoder().decode(combined);
+}
+
+function sanitizeLogText(value: unknown): string {
+  const raw = typeof value === 'string' ? value : value == null ? '' : String(value);
+  return raw
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [redacted]')
+    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[redacted-jwt]')
+    .replace(/\b(?:sb_(?:publishable|secret)|sbp)_[A-Za-z0-9_-]+/g, '[redacted-key]')
+    .replace(
+      /\b(api[-_]?key|access[-_]?token|refresh[-_]?token|token|secret|password|authorization)\s*[:=]\s*[^\s,;]+/gi,
+      '$1=[redacted]'
+    )
+    .slice(0, 300);
+}
+
+function formatErrorLog(
+  requestId: string,
+  err: unknown,
+  fallbackCode: string,
+  portal?: string
+): string {
+  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+  const code =
+    typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : fallbackCode;
+  const name =
+    err instanceof Error
+      ? err.name
+      : typeof errObj?.name === 'string' && errObj.name.trim()
+        ? errObj.name.trim()
+        : 'UnknownError';
+  const status = typeof errObj?.status === 'number' ? errObj.status : null;
+  const message = sanitizeLogText(err instanceof Error ? err.message : errObj?.message ?? err);
+  return JSON.stringify({ requestId, ...(portal ? { portal } : {}), code, name, status, message });
 }
 
 Deno.serve(async (req) => {
@@ -315,12 +375,12 @@ Deno.serve(async (req) => {
       },
     });
     if (otpErr) {
-      console.error(JSON.stringify({ requestId, portal, code: otpErr.code || 'OTP_DISPATCH_ERR' }));
+      console.error(formatErrorLog(requestId, otpErr, 'OTP_DISPATCH_ERR', portal));
     }
 
     return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
-  } catch {
-    console.error(JSON.stringify({ requestId, code: 'UNHANDLED_EDGE_ERR' }));
+  } catch (err) {
+    console.error(formatErrorLog(requestId, err, 'UNHANDLED_EDGE_ERR'));
     return new Response(JSON.stringify(GENERIC_SUCCESS), { status: 200, headers });
   }
 });
