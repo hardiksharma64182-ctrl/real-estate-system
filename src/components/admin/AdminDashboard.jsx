@@ -62,6 +62,7 @@ export const AdminDashboard = () => {
 
   // Users & Settings state
   const [profiles, setProfiles] = useState([]);
+  const [settingsOwners, setSettingsOwners] = useState([]);
   const [profilesLoading, setProfilesLoading] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [linkingProfileId, setLinkingProfileId] = useState(null);
@@ -89,12 +90,15 @@ export const AdminDashboard = () => {
     if (!supabase) return;
     setProfilesLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setProfiles(data || []);
+      const [profilesRes, ownersRes] = await Promise.all([
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+        supabase.from('owners').select('id, name, email').order('created_at', { ascending: false }),
+      ]);
+      if (profilesRes.error) throw profilesRes.error;
+      setProfiles(profilesRes.data || []);
+      if (!ownersRes.error && Array.isArray(ownersRes.data)) {
+        setSettingsOwners(ownersRes.data);
+      }
     } catch (err) {
       console.warn('Could not load profiles:', err.message);
     } finally {
@@ -135,7 +139,9 @@ export const AdminDashboard = () => {
   };
 
   const handleCreateAndLinkOwner = async (profile) => {
+    const hasOwnerId = Boolean(profile?.owner_id && String(profile.owner_id).trim());
     if (currentUser?.role !== 'admin' || linkingProfileId) return;
+    if (profile?.role !== 'owner' || hasOwnerId) return;
     setLinkingProfileId(profile.id);
     try {
       const { owner, profile: updatedProfile, createdNewOwner } =
@@ -143,6 +149,10 @@ export const AdminDashboard = () => {
       setProfiles((prev) =>
         prev.map((p) => (p.id === profile.id ? { ...p, ...updatedProfile } : p))
       );
+      setSettingsOwners((prev) => {
+        if (!owner?.id || prev.some((o) => String(o.id) === String(owner.id))) return prev;
+        return [owner, ...prev];
+      });
       await refreshData();
       addToast({
         type: 'success',
@@ -481,16 +491,36 @@ export const AdminDashboard = () => {
   // ===================== USERS & WEBSITE SETTINGS =====================
   if (adminSection === 'settings') {
     const dbStatus = dataService.getDbStatus();
-    const unlinkedOwnerProfilesCount = profiles.filter(
-      (p) => p.role === 'owner' && !p.owner_id
-    ).length;
+    const resolvedOwnersList = settingsOwners.length > 0 ? settingsOwners : owners;
+    const ownersById = new Map(
+      resolvedOwnersList.map((o) => [String(o.id), o])
+    );
+
+    const getRoleDisplayLabel = (role) => {
+      if (role === 'admin') return 'Admin';
+      if (role === 'owner') return 'Owner';
+      if (role === 'customer') return 'Buyer';
+      return role || 'Unknown';
+    };
+
+    const unlinkedOwnerProfilesCount = profiles.filter((p) => {
+      if (p.role !== 'owner') return false;
+      const oid = p.owner_id ? String(p.owner_id).trim() : '';
+      return !oid || !ownersById.has(oid);
+    }).length;
+
     const filteredProfiles = profiles.filter((p) => {
       const q = userSearch.trim().toLowerCase();
+      if (!q) return true;
+      const roleLabel = getRoleDisplayLabel(p.role).toLowerCase();
+      const linkedOwner = p.owner_id ? ownersById.get(String(p.owner_id)) : null;
       return (
-        !q ||
         p.name?.toLowerCase().includes(q) ||
         p.email?.toLowerCase().includes(q) ||
-        p.role?.toLowerCase().includes(q)
+        p.role?.toLowerCase().includes(q) ||
+        roleLabel.includes(q) ||
+        linkedOwner?.name?.toLowerCase().includes(q) ||
+        linkedOwner?.id?.toLowerCase().includes(q)
       );
     });
 
@@ -644,7 +674,7 @@ export const AdminDashboard = () => {
                   <tr>
                     <th className="px-4 py-3">User</th>
                     <th className="px-4 py-3">Email</th>
-                    <th className="px-4 py-3">DB Role</th>
+                    <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3">Linked Owner Account</th>
                     <th className="px-4 py-3">Joined</th>
                   </tr>
@@ -659,7 +689,16 @@ export const AdminDashboard = () => {
                   ) : (
                     filteredProfiles.map((u) => {
                       const isRowLinking = linkingProfileId === u.id;
-                      const isUnlinkedOwner = u.role === 'owner' && !u.owner_id;
+                      const trimmedOwnerId = u.owner_id ? String(u.owner_id).trim() : '';
+                      const isOwnerRole = u.role === 'owner';
+                      const linkedOwner = trimmedOwnerId
+                        ? ownersById.get(trimmedOwnerId) || null
+                        : null;
+                      const isMissingOwnerId = isOwnerRole && !trimmedOwnerId;
+                      const isInvalidOwnerLink =
+                        isOwnerRole && Boolean(trimmedOwnerId) && !linkedOwner;
+                      const showNotLinked = isMissingOwnerId || isInvalidOwnerLink;
+
                       return (
                         <tr key={u.id} className="hover:bg-slate-50/80">
                           <td className="px-4 py-3.5 font-bold text-slate-900">{u.name}</td>
@@ -670,16 +709,16 @@ export const AdminDashboard = () => {
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                   u.role === 'admin'
                                     ? 'bg-amber-100 text-amber-800'
-                                    : u.role === 'agent'
-                                    ? 'bg-blue-100 text-blue-800'
+                                    : u.role === 'owner'
+                                    ? 'bg-sky-100 text-sky-800'
                                     : 'bg-emerald-100 text-emerald-800'
                                 }`}
                               >
-                                {u.role}
+                                {getRoleDisplayLabel(u.role)}
                               </span>
-                              {isUnlinkedOwner && (
+                              {showNotLinked && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                  Missing owner_id
+                                  Not Linked
                                 </span>
                               )}
                             </div>
@@ -687,35 +726,67 @@ export const AdminDashboard = () => {
                           <td className="px-4 py-3.5">
                             {u.role === 'admin' ? (
                               <span className="text-[11px] text-slate-400">Administrator</span>
-                            ) : (
+                            ) : u.role === 'customer' ? (
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                Not an Owner (Buyer)
+                              </span>
+                            ) : isOwnerRole && linkedOwner ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <div className="font-semibold text-emerald-700">
+                                    {linkedOwner.name}
+                                  </div>
+                                  <div className="text-[11px] font-mono text-slate-500">
+                                    {linkedOwner.id}
+                                  </div>
+                                </div>
+                                {resolvedOwnersList.length > 1 && (
+                                  <select
+                                    value={linkedOwner.id}
+                                    disabled={Boolean(linkingProfileId)}
+                                    onChange={(e) => handleLinkOwnerProfile(u.id, e.target.value)}
+                                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 disabled:opacity-60"
+                                    aria-label={`Change linked owner for ${u.email}`}
+                                  >
+                                    {resolvedOwnersList.map((o) => (
+                                      <option key={o.id} value={o.id}>
+                                        {o.name} ({o.id})
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
+                            ) : isOwnerRole ? (
                               <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                  value={u.owner_id || ''}
-                                  disabled={Boolean(linkingProfileId)}
-                                  onChange={(e) => handleLinkOwnerProfile(u.id, e.target.value)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 disabled:opacity-60"
-                                >
-                                  <option value="">
-                                    {u.role === 'owner'
-                                      ? 'Unlinked Owner (No owner_id)'
-                                      : 'Not an Owner (Buyer)'}
-                                  </option>
-                                  {owners.map((o) => (
-                                    <option key={o.id} value={o.id}>
-                                      {o.name} ({o.id})
-                                    </option>
-                                  ))}
-                                </select>
-                                {!u.owner_id && (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                                  Not Linked
+                                  {isInvalidOwnerLink && (
+                                    <span className="ml-1 font-mono text-[10px] text-amber-700">
+                                      ({trimmedOwnerId})
+                                    </span>
+                                  )}
+                                </span>
+                                {resolvedOwnersList.length > 0 && (
+                                  <select
+                                    value=""
+                                    disabled={Boolean(linkingProfileId)}
+                                    onChange={(e) => handleLinkOwnerProfile(u.id, e.target.value)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 disabled:opacity-60"
+                                  >
+                                    <option value="">Select existing owner...</option>
+                                    {resolvedOwnersList.map((o) => (
+                                      <option key={o.id} value={o.id}>
+                                        {o.name} ({o.id})
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                {isMissingOwnerId && (
                                   <button
                                     type="button"
                                     disabled={Boolean(linkingProfileId)}
                                     onClick={() => handleCreateAndLinkOwner(u)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
-                                      isUnlinkedOwner
-                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                                        : 'bg-slate-900 hover:bg-slate-800 text-amber-400'
-                                    }`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                                     title="Create a public.owners record from this profile and link profiles.owner_id"
                                   >
                                     <Plus className="w-3.5 h-3.5" />
@@ -725,6 +796,10 @@ export const AdminDashboard = () => {
                                   </button>
                                 )}
                               </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">
+                                {getRoleDisplayLabel(u.role)}
+                              </span>
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
