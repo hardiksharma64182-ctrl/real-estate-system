@@ -101,7 +101,6 @@ export const BookingModal = () => {
         customer_phone: cleanPhone,
         visit_date: visitDate,
         time_slot: timeSlot,
-        agent_id: currentProperty.agent_id || null,
         status: 'Pending',
         notes: notes.trim() || 'Private walkthrough request',
       });

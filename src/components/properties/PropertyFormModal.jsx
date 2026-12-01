@@ -1,14 +1,14 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { dataService } from '../../services/dataService';
-import { X, Upload, Image, DollarSign, Home, MapPin, Bed, Bath, Maximize2, User, ShieldCheck } from 'lucide-react';
+import { X, Image, DollarSign, Home, Maximize2, User } from 'lucide-react';
 
 export const PropertyFormModal = ({
   isOpen,
   onClose,
   initialData = null,
 }) => {
-  const { addProperty, updateProperty, owners, agents } = useApp();
+  const { addProperty, updateProperty, owners } = useApp();
 
   const isEditing = Boolean(initialData?.id);
 
@@ -24,7 +24,6 @@ export const PropertyFormModal = ({
     availability: 'Available',
     featured: false,
     owner_id: '',
-    agent_id: '',
     image: '',
     description: '',
     amenities: '',
@@ -47,7 +46,6 @@ export const PropertyFormModal = ({
         availability: initialData.availability || 'Available',
         featured: Boolean(initialData.featured),
         owner_id: initialData.owner_id || (owners[0]?.id || ''),
-        agent_id: initialData.agent_id || (agents[0]?.id || ''),
         image: initialData.image || '',
         description: initialData.description || '',
         amenities: Array.isArray(initialData.amenities)
@@ -67,13 +65,13 @@ export const PropertyFormModal = ({
         availability: 'Available',
         featured: false,
         owner_id: owners[0]?.id || '',
-        agent_id: agents[0]?.id || '',
         image: '',
         description: '',
         amenities: '',
       });
     }
-  }, [initialData, owners, agents, isOpen]);
+    setError('');
+  }, [initialData, owners, isOpen]);
 
   if (!isOpen) return null;
 
@@ -85,8 +83,8 @@ export const PropertyFormModal = ({
       setUploadingImage(true);
       const uploadedUrl = await dataService.uploadPropertyImage(file);
       setFormData((prev) => ({ ...prev, image: uploadedUrl }));
-    } catch (err) {
-      setError('Could not process image. Please try another file or select a preset.');
+    } catch {
+      setError('Could not process image. Please try another file or enter an image URL.');
     } finally {
       setUploadingImage(false);
     }
@@ -106,9 +104,10 @@ export const PropertyFormModal = ({
         bedrooms: Number(formData.bedrooms),
         bathrooms: Number(formData.bathrooms),
         area_sqft: Number(formData.area_sqft),
-        amenities: typeof formData.amenities === 'string'
-          ? formData.amenities.split(',').map((s) => s.trim()).filter(Boolean)
-          : formData.amenities,
+        amenities:
+          typeof formData.amenities === 'string'
+            ? formData.amenities.split(',').map((s) => s.trim()).filter(Boolean)
+            : formData.amenities,
       };
 
       if (isEditing) {
@@ -125,26 +124,24 @@ export const PropertyFormModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl my-8 bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+      <div className="relative w-full max-w-3xl my-8 bg-[#071611] text-white rounded-3xl shadow-2xl border border-emerald-800/70 overflow-hidden">
         {/* Modal Header */}
-        <div className="bg-slate-900 text-white p-6 sm:p-8 flex items-center justify-between">
+        <div className="bg-[#040f0b] border-b border-emerald-900/60 p-6 sm:p-8 flex items-center justify-between">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs uppercase tracking-widest text-amber-400 font-bold">
-                Properties Management
-              </span>
-            </div>
-            <h2 className="text-2xl font-bold tracking-tight">
+            <span className="text-xs uppercase tracking-[0.2em] text-amber-400 font-bold">
+              Portfolio Stewardship
+            </span>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-1">
               {isEditing ? 'Edit Property Listing' : 'Add New Property Listing'}
             </h2>
-            <p className="text-xs text-slate-300 mt-1">
-              Provide thorough architectural, location, and owner details for maximum buyer engagement.
+            <p className="text-xs text-slate-400 mt-1">
+              Configure architectural specifications, valuation, photography, and verified ownership.
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -153,74 +150,74 @@ export const PropertyFormModal = ({
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6 max-h-[75vh] overflow-y-auto">
           {error && (
-            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+            <div className="p-4 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-300 text-xs font-semibold">
               {error}
             </div>
           )}
 
           {/* Section 1: Basic Info */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Home className="w-3.5 h-3.5 text-amber-600" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+              <Home className="w-3.5 h-3.5" />
               General Information
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Property Name / Title *</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Name / Title *</label>
                 <input
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="e.g. Villa Bellissima Waterfront Sanctuary"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-medium"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">City / Region *</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">City / Region *</label>
                 <input
                   type="text"
                   value={formData.location}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                   placeholder="Enter city or region"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Street Address</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Full Street Address</label>
                 <input
                   type="text"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   placeholder="Enter complete property address"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Price (USD) *</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Price (USD) *</label>
                 <div className="relative">
-                  <DollarSign className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <DollarSign className="w-4 h-4 text-amber-400 absolute left-3 top-3" />
                   <input
                     type="number"
                     value={formData.price}
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                     placeholder="4850000"
-                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all font-bold"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-bold"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Property Type *</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Type *</label>
                 <select
                   value={formData.type}
                   onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all bg-white font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400 font-medium"
                 >
                   <option value="Villa">Villa (Luxury Estate)</option>
                   <option value="Apartment">Apartment (Penthouse / Condominium)</option>
@@ -231,52 +228,52 @@ export const PropertyFormModal = ({
             </div>
           </div>
 
-          {/* Section 2: Property Specifications */}
-          <div className="border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
-              Specifications & Availability
+          {/* Section 2: Specifications */}
+          <div className="border-t border-emerald-900/60 pt-5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+              <Maximize2 className="w-3.5 h-3.5" />
+              Specifications &amp; Availability
             </h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Bedrooms / Suites</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Bedrooms / Suites</label>
                 <input
                   type="number"
                   min="0"
                   value={formData.bedrooms}
                   onChange={(e) => setFormData({ ...formData, bedrooms: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Bathrooms</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Bathrooms</label>
                 <input
                   type="number"
                   step="0.5"
                   min="1"
                   value={formData.bathrooms}
                   onChange={(e) => setFormData({ ...formData, bathrooms: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Area (sq. ft.)</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Area (sq. ft.)</label>
                 <input
                   type="number"
                   value={formData.area_sqft}
                   onChange={(e) => setFormData({ ...formData, area_sqft: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Availability Status</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Availability Status</label>
                 <select
                   value={formData.availability}
                   onChange={(e) => setFormData({ ...formData, availability: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
                 >
                   <option value="Available">Available</option>
                   <option value="Under Offer">Under Offer</option>
@@ -287,64 +284,51 @@ export const PropertyFormModal = ({
             </div>
           </div>
 
-          {/* Section 3: Owner & Agent Links */}
-          <div className="border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-amber-600" />
-              Ownership & Representation
+          {/* Section 3: Owner Link */}
+          <div className="border-t border-emerald-900/60 pt-5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5" />
+              Verified Ownership
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Property Owner</label>
-                <select
-                  value={formData.owner_id}
-                  onChange={(e) => setFormData({ ...formData, owner_id: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white"
-                >
-                  <option value="">Select Property Owner</option>
-                  {owners.map((owner) => (
-                    <option key={owner.id} value={owner.id}>
-                      {owner.name} ({owner.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Listing Agent</label>
-                <select
-                  value={formData.agent_id}
-                  onChange={(e) => setFormData({ ...formData, agent_id: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white"
-                >
-                  <option value="">Select Listing Broker</option>
-                  {agents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.name} â€” {agent.specialty}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Owner</label>
+              <select
+                value={formData.owner_id}
+                onChange={(e) => setFormData({ ...formData, owner_id: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
+              >
+                <option value="">Select Property Owner</option>
+                {owners.map((owner) => (
+                  <option key={owner.id} value={owner.id}>
+                    {owner.name} {owner.email ? `(${owner.email})` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Section 4: Image Upload & Presets */}
-          <div className="border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
-              <Image className="w-3.5 h-3.5 text-amber-600" />
-              Property Photography & Media
+          {/* Section 4: Media */}
+          <div className="border-t border-emerald-900/60 pt-5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+              <Image className="w-3.5 h-3.5" />
+              Property Photography &amp; Media
             </h4>
 
-            {/* Image Preview & Upload Controls */}
             <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <div className="w-full sm:w-44 h-28 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 relative">
-                <img
-                  src={formData.image}
-                  alt="Preview"
-                  className="w-full h-full object-cover"
-                />
+              <div className="w-full sm:w-44 h-28 rounded-2xl overflow-hidden bg-[#040e0b] border border-emerald-900/80 shrink-0 relative">
+                {formData.image ? (
+                  <img
+                    src={formData.image}
+                    alt="Preview"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-slate-500 text-xs">
+                    No Image
+                  </div>
+                )}
                 {uploadingImage && (
-                  <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-white text-xs font-bold">
+                  <div className="absolute inset-0 bg-black/75 flex items-center justify-center text-amber-300 text-xs font-bold">
                     Uploading...
                   </div>
                 )}
@@ -352,25 +336,25 @@ export const PropertyFormModal = ({
 
               <div className="flex-1 space-y-3 w-full">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Upload from device (Supabase Storage / Local):
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Upload from device (Supabase Storage):
                   </label>
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handleFileUpload}
-                    className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer"
+                    className="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Or direct Image URL:</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Or direct Image URL:</label>
                   <input
                     type="url"
                     value={formData.image}
                     onChange={(e) => setFormData({ ...formData, image: e.target.value })}
                     placeholder="https://..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
               </div>
@@ -378,62 +362,62 @@ export const PropertyFormModal = ({
           </div>
 
           {/* Section 5: Description & Amenities */}
-          <div className="border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Description & Highlights
+          <div className="border-t border-emerald-900/60 pt-5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3">
+              Description &amp; Highlights
             </h4>
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Property Description</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Description</label>
                 <textarea
                   rows={3}
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   placeholder="Describe the architectural nuances, views, materials, and private amenities..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Amenities & Features (Comma separated)
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Amenities &amp; Features (Comma separated)
                 </label>
                 <input
                   type="text"
                   value={formData.amenities}
                   onChange={(e) => setFormData({ ...formData, amenities: e.target.value })}
-                  placeholder="Enter amenities separated by commas"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  placeholder="Infinity Pool, Wine Cellar, Private Dock, Smart Home"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex items-center gap-2.5 pt-1">
                 <input
                   type="checkbox"
                   id="featured-check"
                   checked={formData.featured}
                   onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
-                  className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
+                  className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
                 />
-                <label htmlFor="featured-check" className="text-xs font-bold text-slate-800 cursor-pointer">
-                  Mark as Featured Property (highlighted on landing page)
+                <label htmlFor="featured-check" className="text-xs font-bold text-slate-200 cursor-pointer">
+                  Mark as Featured Estate (highlighted on public showcase)
                 </label>
               </div>
             </div>
           </div>
 
-          {/* Form Actions Footer */}
-          <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
+          {/* Actions */}
+          <div className="pt-6 border-t border-emerald-900/60 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="px-5 py-2.5 text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5 rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all shadow-md cursor-pointer"
+              className="px-6 py-2.5 text-sm font-extrabold text-slate-950 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 rounded-xl transition-all shadow-lg cursor-pointer"
             >
               {isEditing ? 'Save Changes' : 'Publish Property'}
             </button>
@@ -443,8 +427,3 @@ export const PropertyFormModal = ({
     </div>
   );
 };
-
-
-
-
-

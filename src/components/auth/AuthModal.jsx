@@ -15,9 +15,9 @@ export const AuthModal = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
-        <div className="bg-slate-900 text-white p-6 relative overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-md bg-[#071611] text-white rounded-3xl shadow-2xl border border-emerald-800/70 overflow-hidden">
+        <div className="bg-[#040f0b] border-b border-emerald-900/60 text-white p-6 relative overflow-hidden">
           <div className="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-amber-500/20 blur-2xl pointer-events-none" />
           <button
             onClick={() => setAuthModalOpen(false)}
@@ -44,46 +44,46 @@ export const AuthModal = () => {
           <button
             type="button"
             onClick={() => goToPortal('/buyer/login')}
-            className="w-full p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition-all flex items-center justify-between text-left cursor-pointer"
+            className="w-full p-4 rounded-2xl bg-[#040d0a] border border-emerald-900/70 hover:border-amber-400/50 transition-all flex items-center justify-between text-left cursor-pointer"
           >
             <div className="flex items-center gap-3">
-              <User className="w-5 h-5 text-amber-600" />
+              <User className="w-5 h-5 text-amber-400" />
               <div>
-                <div className="text-sm font-bold text-slate-900">Buyer Login</div>
-                <div className="text-xs text-slate-500">Sign in or register Buyer Profile with email & password</div>
+                <div className="text-sm font-bold text-white">Buyer Login</div>
+                <div className="text-xs text-slate-400">Sign in or register Buyer Profile with email & password</div>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-400" />
+            <ArrowRight className="w-4 h-4 text-amber-400" />
           </button>
 
           <button
             type="button"
             onClick={() => goToPortal('/owner/login')}
-            className="w-full p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition-all flex items-center justify-between text-left cursor-pointer"
+            className="w-full p-4 rounded-2xl bg-[#040d0a] border border-emerald-900/70 hover:border-emerald-400/50 transition-all flex items-center justify-between text-left cursor-pointer"
           >
             <div className="flex items-center gap-3">
-              <Home className="w-5 h-5 text-emerald-600" />
+              <Home className="w-5 h-5 text-emerald-400" />
               <div>
-                <div className="text-sm font-bold text-slate-900">Owner Portal</div>
-                <div className="text-xs text-slate-500">Sign in to manage properties & bookings</div>
+                <div className="text-sm font-bold text-white">Owner Portal</div>
+                <div className="text-xs text-slate-400">Sign in to manage properties & bookings</div>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-400" />
+            <ArrowRight className="w-4 h-4 text-emerald-400" />
           </button>
 
           <button
             type="button"
             onClick={() => goToPortal('/admin/login')}
-            className="w-full p-4 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50 transition-all flex items-center justify-between text-left cursor-pointer"
+            className="w-full p-4 rounded-2xl bg-[#040d0a] border border-emerald-900/70 hover:border-amber-400/50 transition-all flex items-center justify-between text-left cursor-pointer"
           >
             <div className="flex items-center gap-3">
-              <ShieldCheck className="w-5 h-5 text-slate-700" />
+              <ShieldCheck className="w-5 h-5 text-amber-400" />
               <div>
-                <div className="text-sm font-bold text-slate-900">Admin Console</div>
-                <div className="text-xs text-slate-500">Authorized administrators sign in</div>
+                <div className="text-sm font-bold text-white">Admin Console</div>
+                <div className="text-xs text-slate-400">Authorized administrators sign in</div>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-400" />
+            <ArrowRight className="w-4 h-4 text-amber-400" />
           </button>
 
           <div className="pt-2 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">

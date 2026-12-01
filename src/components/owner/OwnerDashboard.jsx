@@ -269,7 +269,6 @@ export const OwnerDashboard = () => {
         await addProperty({
           ...payload,
           owner_id: ownerId,
-          agent_id: null,
         });
       }
       setShowForm(false);
@@ -409,28 +408,30 @@ export const OwnerDashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
+    <div className="min-h-screen bg-[#060f0c] text-white">
       {/* Owner Console Header */}
-      <header className="border-b border-slate-800 bg-slate-900/95 backdrop-blur-md">
+      <header className="border-b border-emerald-900/60 bg-[#04110d]/95 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-5 py-5 flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-amber-400/35 flex items-center justify-center text-amber-400 shadow-lg">
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-emerald-400 text-[11px] font-bold uppercase tracking-widest">
+              <p className="text-emerald-400 text-[11px] font-bold uppercase tracking-[0.2em]">
                 LUXE ESTATE • Owner Console
               </p>
-              <h1 className="text-2xl font-extrabold mt-0.5">Property Owner Workspace</h1>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold mt-0.5 tracking-tight">
+                Property Owner Workspace
+              </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Signed in as <span className="text-white font-semibold">{currentUser?.name || 'Owner'}</span> ({currentUser?.email})
+                Signed in as <span className="text-amber-300 font-semibold">{currentUser?.name || 'Owner'}</span> ({currentUser?.email})
               </p>
             </div>
           </div>
 
           <button
             onClick={logout}
-            className="self-start sm:self-auto flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 text-xs font-bold cursor-pointer transition-colors"
+            className="self-start sm:self-auto flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-500/30 bg-rose-950/50 hover:bg-rose-900/70 text-rose-300 text-xs font-bold cursor-pointer transition-colors"
           >
             <LogOut size={16} /> Sign Out
           </button>
@@ -440,53 +441,53 @@ export const OwnerDashboard = () => {
       <main className="max-w-7xl mx-auto px-5 py-8">
         {/* Owner KPI Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
+          <div className="luxury-card rounded-3xl p-5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3">
               <Home size={18} />
             </div>
-            <p className="text-slate-400 text-xs uppercase font-bold tracking-wider">My Properties</p>
-            <p className="text-3xl font-black mt-1">{myProperties.length}</p>
+            <p className="text-slate-400 text-[11px] uppercase font-bold tracking-wider">My Properties</p>
+            <p className="text-3xl font-black mt-1 text-white">{myProperties.length}</p>
             <p className="text-xs text-emerald-400 mt-1">{availableCount} Currently Available</p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3">
+          <div className="luxury-card rounded-3xl p-5 border-amber-400/25">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-3">
               <TrendingUp size={18} />
             </div>
-            <p className="text-slate-400 text-xs uppercase font-bold tracking-wider">My Portfolio Value</p>
-            <p className="text-2xl font-black text-amber-400 mt-1">{formatCurrency(portfolioValue)}</p>
+            <p className="text-slate-400 text-[11px] uppercase font-bold tracking-wider">My Portfolio Value</p>
+            <p className="text-2xl font-black text-amber-300 mt-1">{formatCurrency(portfolioValue)}</p>
             <p className="text-xs text-slate-400 mt-1">Combined listed valuation</p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center mb-3">
+          <div className="luxury-card rounded-3xl p-5">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-400 flex items-center justify-center mb-3">
               <CalendarDays size={18} />
             </div>
-            <p className="text-slate-400 text-xs uppercase font-bold tracking-wider">Total Tour Requests</p>
-            <p className="text-3xl font-black mt-1">{myBookings.length}</p>
+            <p className="text-slate-400 text-[11px] uppercase font-bold tracking-wider">My Tour Requests</p>
+            <p className="text-3xl font-black mt-1 text-white">{myBookings.length}</p>
             <p className="text-xs text-slate-400 mt-1">Across your listings</p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3">
+          <div className="luxury-card rounded-3xl p-5">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-3">
               <Clock size={18} />
             </div>
-            <p className="text-slate-400 text-xs uppercase font-bold tracking-wider">Pending Approvals</p>
-            <p className="text-3xl font-black mt-1">{pendingBookingsCount}</p>
-            <p className="text-xs text-amber-400 mt-1">Awaiting your response</p>
+            <p className="text-slate-400 text-[11px] uppercase font-bold tracking-wider">Pending Approvals</p>
+            <p className="text-3xl font-black mt-1 text-white">{pendingBookingsCount}</p>
+            <p className="text-xs text-amber-300 mt-1">Awaiting your response</p>
           </div>
         </div>
 
         {/* Owner Navigation Tabs */}
-        <nav className="flex flex-wrap gap-2 mb-7">
+        <nav className="flex flex-wrap gap-2.5 mb-7 pb-4 border-b border-emerald-900/60">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
               className={`flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-bold transition-all cursor-pointer ${
                 activeTab === id
-                  ? 'bg-emerald-500 text-slate-950 shadow-lg'
-                  : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700'
+                  ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-slate-950 shadow-lg'
+                  : 'bg-[#081b15] text-slate-300 border border-emerald-900/70 hover:border-amber-400/40 hover:text-white'
               }`}
             >
               <Icon size={17} /> {label}
@@ -525,7 +526,7 @@ export const OwnerDashboard = () => {
 
               <button
                 onClick={openAddForm}
-                className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer transition-colors"
+                className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 font-extrabold text-sm cursor-pointer shadow-lg transition-all"
               >
                 <Plus size={18} /> Add Property
               </button>
@@ -552,7 +553,7 @@ export const OwnerDashboard = () => {
                   return (
                     <article
                       key={property.id}
-                      className="overflow-hidden rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between"
+                      className="overflow-hidden rounded-3xl luxury-card hover:border-amber-400/45 transition-all flex flex-col justify-between"
                     >
                       <div>
                         <div className="relative h-48 bg-slate-800">
@@ -841,10 +842,10 @@ export const OwnerDashboard = () => {
 
       {/* Add / Edit Property Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handlePropertySave}
-            className="w-full max-w-3xl my-8 rounded-3xl bg-slate-900 border border-slate-700 p-6 sm:p-8 shadow-2xl"
+            className="w-full max-w-3xl my-8 rounded-3xl bg-[#071611] border border-emerald-800/80 p-6 sm:p-8 shadow-2xl"
           >
             <div className="flex items-center justify-between mb-6">
               <div>

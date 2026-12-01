@@ -36,7 +36,6 @@ export const CustomerDashboard = () => {
     logout,
     properties = [],
     bookings = [],
-    agents = [],
     deleteBooking,
     setSelectedProperty,
     setBookingProperty,
@@ -262,9 +261,9 @@ export const CustomerDashboard = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
-      {/* Dark Slate, Emerald & Gold Buyer Header (No Public Showcase button) */}
-      <header className="border-b border-slate-800 bg-slate-900/95 backdrop-blur-md">
+    <div className="min-h-screen bg-[#060f0c] text-white">
+      {/* Buyer Dashboard Header */}
+      <header className="border-b border-emerald-900/60 bg-[#04110d]/95 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
@@ -276,7 +275,7 @@ export const CustomerDashboard = () => {
                 alt={currentUser?.name || 'Buyer'}
                 className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400/50 shadow-lg"
               />
-              <span className="absolute -bottom-1 -right-1 p-1 rounded-full bg-slate-950 text-emerald-400 border border-emerald-500/40">
+              <span className="absolute -bottom-1 -right-1 p-1 rounded-full bg-[#04110d] text-emerald-400 border border-emerald-500/40">
                 <Sparkles className="w-3 h-3" />
               </span>
             </div>
@@ -284,11 +283,11 @@ export const CustomerDashboard = () => {
             <div>
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-amber-400" />
-                <span className="text-[11px] uppercase font-bold tracking-widest text-emerald-400">
+                <span className="text-[11px] uppercase font-bold tracking-[0.2em] text-emerald-400">
                   LUXE ESTATE • Buyer Dashboard
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5 tracking-tight">
                 Welcome, {currentUser?.name || 'Buyer'}
               </h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 mt-0.5">
@@ -317,14 +316,14 @@ export const CustomerDashboard = () => {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* 1. Dashboard Summary Cards (Real Supabase Data) */}
+        {/* 1. Dashboard Summary Cards */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <button
             type="button"
             onClick={() => setActiveTab('browse')}
-            className="text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-500/40 transition-all cursor-pointer"
+            className="text-left p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3">
               <Building className="w-5 h-5" />
             </div>
             <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400 block">
@@ -339,9 +338,9 @@ export const CustomerDashboard = () => {
           <button
             type="button"
             onClick={() => setActiveTab('bookings')}
-            className="text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500/40 transition-all cursor-pointer"
+            className="text-left p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-3">
               <Calendar className="w-5 h-5" />
             </div>
             <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400 block">
@@ -354,24 +353,24 @@ export const CustomerDashboard = () => {
           <button
             type="button"
             onClick={() => setActiveTab('bookings')}
-            className="text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-500/40 transition-all cursor-pointer"
+            className="text-left p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400 block">
               Confirmed Visits
             </span>
-            <div className="text-3xl font-black text-amber-400 mt-1">{confirmedVisitsCount}</div>
+            <div className="text-3xl font-black text-amber-300 mt-1">{confirmedVisitsCount}</div>
             <span className="text-xs text-emerald-400 mt-1 block">Approved appointments</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('favorites')}
-            className="text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer"
+            className="text-left p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center mb-3">
               <Heart className="w-5 h-5" />
             </div>
             <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400 block">
@@ -385,7 +384,7 @@ export const CustomerDashboard = () => {
         </section>
 
         {/* Navigation Tabs */}
-        <nav className="flex flex-wrap gap-2 border-b border-slate-800 pb-4">
+        <nav className="flex flex-wrap gap-2.5 border-b border-emerald-900/60 pb-4">
           {tabs.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -394,8 +393,8 @@ export const CustomerDashboard = () => {
                 onClick={() => setActiveTab(id)}
                 className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-500 text-slate-950 shadow-lg'
-                    : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 hover:text-white'
+                    ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-slate-950 shadow-lg'
+                    : 'bg-[#081b15] text-slate-300 border border-emerald-900/70 hover:border-amber-400/40 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -461,7 +460,7 @@ export const CustomerDashboard = () => {
                   return (
                     <article
                       key={prop.id}
-                      className="rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500/40 transition-all overflow-hidden flex flex-col justify-between"
+                      className="rounded-3xl luxury-card hover:border-amber-400/50 transition-all overflow-hidden flex flex-col justify-between"
                     >
                       <div>
                         <div className="relative aspect-[16/10] bg-slate-800">
@@ -597,12 +596,11 @@ export const CustomerDashboard = () => {
               <div className="space-y-4">
                 {filteredMyBookings.map((b) => {
                   const prop = properties.find((p) => p.id === b.property_id);
-                  const assignedAgent = agents.find((a) => a.id === b.agent_id);
 
                   return (
                     <article
                       key={b.id}
-                      className="p-5 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+                      className="p-5 sm:p-6 rounded-3xl luxury-card flex flex-col lg:flex-row lg:items-center justify-between gap-5"
                     >
                       <div className="flex items-start gap-4 min-w-0">
                         {prop?.image ? (
@@ -653,22 +651,9 @@ export const CustomerDashboard = () => {
                           </div>
 
                           {b.notes && (
-                            <p className="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-xl p-2.5 mt-2">
+                            <p className="text-xs text-slate-300 bg-[#040d0a] border border-emerald-900/60 rounded-xl p-2.5 mt-2">
                               {b.notes}
                             </p>
-                          )}
-
-                          {assignedAgent && (
-                            <div className="pt-2 flex items-center gap-2.5 text-xs text-slate-300">
-                              <img
-                                src={assignedAgent.photo}
-                                alt={assignedAgent.name}
-                                className="w-6 h-6 rounded-full object-cover border border-amber-400/50"
-                              />
-                              <span>
-                                Advisor: <strong className="text-white">{assignedAgent.name}</strong>
-                              </span>
-                            </div>
                           )}
                         </div>
                       </div>

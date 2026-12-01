@@ -24,18 +24,26 @@ export const CustomersPage = () => {
   const {
     currentUser,
     customers,
+    buyerProfiles: contextBuyerProfiles,
     properties,
     bookings,
+    platformStats,
     deleteCustomer,
     setSelectedProperty,
   } = useApp();
 
-  const [buyerProfiles, setBuyerProfiles] = useState([]);
+  const [buyerProfiles, setBuyerProfiles] = useState(contextBuyerProfiles || []);
   const [profilesLoading, setProfilesLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [customerToEdit, setCustomerToEdit] = useState(null);
   const [customerToDelete, setCustomerToDelete] = useState(null);
+
+  useEffect(() => {
+    if (Array.isArray(contextBuyerProfiles) && contextBuyerProfiles.length > 0) {
+      setBuyerProfiles(contextBuyerProfiles);
+    }
+  }, [contextBuyerProfiles]);
 
   const loadBuyerProfiles = useCallback(async () => {
     if (currentUser?.role !== 'admin') {
@@ -125,7 +133,6 @@ export const CustomersPage = () => {
     });
   }, [buyerDirectory, searchTerm]);
 
-  // Map customer booking history
   const getCustomerBookings = (custEmail) => {
     if (!custEmail) return [];
     return bookings.filter(
@@ -140,111 +147,126 @@ export const CustomersPage = () => {
     }
   };
 
+  const isAdmin = currentUser?.role === 'admin';
+  const totalRegisteredBuyersDisplay = isAdmin
+    ? buyerProfiles.length
+    : platformStats?.registeredBuyers ?? '—';
+
   return (
-    <div className="min-h-screen bg-slate-50 py-10 sm:py-14">
+    <div className="min-h-screen bg-[#060f0c] text-white py-10 sm:py-14">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-8 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-8 border-b border-emerald-900/60">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs uppercase font-bold tracking-widest text-amber-600">
-                Buyer Relationship Management
-              </span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-              Buyers
+            <span className="text-xs uppercase font-bold tracking-[0.2em] text-amber-400">
+              Buyer Relationship Management
+            </span>
+            <h1 className="font-display text-3xl sm:text-5xl font-bold text-white tracking-tight mt-1">
+              Registered Buyers
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Track registered buyers, interested assets, purchase budgets, and enquiry history.
+            <p className="text-xs sm:text-sm text-slate-400 mt-1.5">
+              Registered buyer profiles, target investment budgets, and private viewing activity.
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {currentUser?.role === 'admin' && (
+          {isAdmin && (
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={loadBuyerProfiles}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-200 font-bold text-xs transition-all cursor-pointer"
                 title="Refresh registered buyers"
               >
-                <RefreshCw className={`w-4 h-4 ${profilesLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 text-amber-400 ${profilesLoading ? 'animate-spin' : ''}`} />
                 <span>Sync</span>
               </button>
-            )}
-            <button
-              onClick={() => {
-                setCustomerToEdit(null);
-                setFormModalOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-400" />
-              <span>Add New Buyer</span>
-            </button>
-          </div>
+              <button
+                onClick={() => {
+                  setCustomerToEdit(null);
+                  setFormModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 font-extrabold text-sm shadow-lg transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add CRM Buyer</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Stats Row */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-            <span className="text-xs uppercase font-bold text-slate-400">Total Registered Buyers</span>
+          <div className="p-6 rounded-3xl luxury-card">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400">
+              Total Registered Buyers
+            </span>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-slate-900">
-                {buyerProfiles.length}
+              <span className="text-3xl font-black text-white">
+                {profilesLoading ? '...' : totalRegisteredBuyersDisplay}
               </span>
-              <span className="text-xs font-semibold text-emerald-600">
-                Active Profiles
+              <span className="text-xs font-semibold text-emerald-400">
+                Buyer Profiles
               </span>
             </div>
-            {customers.length > 0 && (
+            {isAdmin && customers.length > 0 && (
               <p className="text-[11px] text-slate-400 mt-1">
                 {customers.length} separate CRM enquiry {customers.length === 1 ? 'record' : 'records'}
               </p>
             )}
           </div>
 
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-            <span className="text-xs uppercase font-bold text-slate-400">Active Tour Requests</span>
+          <div className="p-6 rounded-3xl luxury-card">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400">
+              Active Tour Requests
+            </span>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-amber-600">
+              <span className="text-3xl font-black text-amber-400">
                 {bookings.filter((b) => b.status === 'Pending' || b.status === 'Approved').length}
               </span>
-              <span className="text-xs font-semibold text-slate-500">In Schedule</span>
+              <span className="text-xs font-semibold text-slate-400">In Schedule</span>
             </div>
           </div>
 
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-            <span className="text-xs uppercase font-bold text-slate-400">Completed Tours</span>
+          <div className="p-6 rounded-3xl luxury-card">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400">
+              Completed Tours
+            </span>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-slate-900">
+              <span className="text-3xl font-black text-white">
                 {bookings.filter((b) => b.status === 'Completed').length}
               </span>
-              <span className="text-xs font-semibold text-blue-600">Inspections</span>
+              <span className="text-xs font-semibold text-emerald-400">Completed Inspections</span>
             </div>
           </div>
         </div>
 
         {/* Search */}
-        <div className="mt-8 bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
+        <div className="mt-8 luxury-card rounded-3xl p-4 sm:p-5">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-3.5" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search buyers by name, email, phone, or location..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#040d0a] border border-emerald-900/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-all"
             />
           </div>
         </div>
 
         {/* Buyer Cards */}
         {filteredCustomers.length === 0 ? (
-          <div className="mt-8 bg-white rounded-3xl border border-slate-200/80 p-12 text-center shadow-xs">
-            <UserCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-800">No buyers found</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              {profilesLoading
+          <div className="mt-8 luxury-card rounded-3xl p-12 text-center">
+            <UserCheck className="w-10 h-10 text-amber-400/60 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-white">
+              {!isAdmin
+                ? 'Private Buyer Directory'
+                : 'No buyers found'}
+            </h3>
+            <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+              {!isAdmin
+                ? 'Individual buyer contact records are protected by database security policies and visible only to administrators.'
+                : profilesLoading
                 ? 'Loading registered buyer profiles...'
                 : searchTerm
                 ? 'No registered buyers match your current search query.'
@@ -252,189 +274,183 @@ export const CustomersPage = () => {
             </p>
           </div>
         ) : (
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-          {filteredCustomers.map((cust) => {
-            const interestedProp = properties.find((p) => p.id === cust.interested_property_id);
-            const customerHistory = getCustomerBookings(cust.email);
-            const displayName = cust.name || cust.email?.split('@')[0] || 'Buyer';
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+            {filteredCustomers.map((cust) => {
+              const interestedProp = properties.find((p) => p.id === cust.interested_property_id);
+              const customerHistory = getCustomerBookings(cust.email);
+              const displayName = cust.name || cust.email?.split('@')[0] || 'Buyer';
 
-            return (
-              <div
-                key={cust.id}
-                className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-xl transition-all p-6 sm:p-8 flex flex-col justify-between"
-              >
-                <div>
-                  {/* Top Bar */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-slate-900 text-amber-400 border border-amber-500/30 flex items-center justify-center font-bold text-lg">
-                        {displayName.charAt(0).toUpperCase()}
+              return (
+                <div
+                  key={cust.id}
+                  className="luxury-card rounded-3xl hover:border-amber-400/40 transition-all p-6 sm:p-8 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold text-lg">
+                          {displayName.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-bold text-white">{displayName}</h3>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                cust.isRegisteredProfile
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                  : 'bg-white/10 text-slate-300 border border-white/15'
+                              }`}
+                            >
+                              {cust.isRegisteredProfile ? 'Registered Buyer' : 'CRM Record'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                            <span>Joined {formatDate(cust.registration_date)}</span>
+                            {cust.budget_range && (
+                              <>
+                                <span>•</span>
+                                <span className="text-amber-400 font-semibold">{cust.budget_range}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-lg font-bold text-slate-900">{displayName}</h3>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              cust.isRegisteredProfile
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
+
+                      {cust.crm_record && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setCustomerToEdit(cust.crm_record);
+                              setFormModalOpen(true);
+                            }}
+                            className="p-2 text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-xl transition-colors cursor-pointer"
+                            title="Edit CRM Buyer Record"
                           >
-                            {cust.isRegisteredProfile ? 'Registered Buyer' : 'CRM Record'}
-                          </span>
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setCustomerToDelete(cust)}
+                            className="p-2 text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 rounded-xl transition-colors cursor-pointer"
+                            title="Delete CRM Buyer Record"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                          <span>Joined {formatDate(cust.registration_date)}</span>
-                          {cust.budget_range && (
-                            <>
-                              <span>•</span>
-                              <span className="text-amber-700 font-semibold">{cust.budget_range}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
+                      )}
                     </div>
 
-                    {cust.crm_record && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => {
-                            setCustomerToEdit(cust.crm_record);
-                            setFormModalOpen(true);
-                          }}
-                          className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors cursor-pointer"
-                          title="Edit CRM Buyer Record"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setCustomerToDelete(cust)}
-                          className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-                          title="Delete CRM Buyer Record"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Contact Info */}
-                  <div className="mt-5 space-y-2 text-xs text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <Mail className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <a href={`mailto:${cust.email}`} className="hover:text-amber-600 font-medium truncate">
-                        {cust.email}
-                      </a>
-                    </div>
-                    {cust.phone && (
+                    {/* Contact Info */}
+                    <div className="mt-5 space-y-2 text-xs text-slate-300 bg-[#040d0a] p-4 rounded-2xl border border-emerald-900/60">
                       <div className="flex items-center gap-2">
-                        <Phone className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <a href={`tel:${cust.phone}`} className="hover:text-amber-600 font-medium">
-                          {cust.phone}
+                        <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <a href={`mailto:${cust.email}`} className="hover:text-amber-300 font-medium truncate">
+                          {cust.email}
                         </a>
                       </div>
-                    )}
-                    {cust.address && (
-                      <div className="flex items-start gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                        <span className="truncate">{cust.address}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Interested Property */}
-                  {interestedProp && (
-                    <div className="mt-4">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1.5">
-                        Interested Property Target
-                      </span>
-                      <div
-                        onClick={() => setSelectedProperty(interestedProp)}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-amber-50/50 border border-amber-200/50 hover:bg-amber-100/50 transition-colors cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={interestedProp.image}
-                            alt={interestedProp.name}
-                            className="w-10 h-10 rounded-xl object-cover shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-900 group-hover:text-amber-800 truncate">
-                              {interestedProp.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {interestedProp.location} • {formatCurrency(interestedProp.price)}
-                            </p>
-                          </div>
+                      {cust.phone && (
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <a href={`tel:${cust.phone}`} className="hover:text-amber-300 font-medium">
+                            {cust.phone}
+                          </a>
                         </div>
-                        <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-700 shrink-0 ml-2" />
-                      </div>
+                      )}
+                      {cust.address && (
+                        <div className="flex items-start gap-2">
+                          <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                          <span className="truncate">{cust.address}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
 
-                  {cust.notes && (
-                    <p className="mt-3 text-xs text-slate-500 italic">
-                      Notes: {cust.notes}
-                    </p>
-                  )}
-                </div>
-
-                {/* Enquiry & Tour History */}
-                <div className="mt-6 pt-5 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs mb-3">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5 text-amber-600" />
-                      Tour Booking History ({customerHistory.length})
-                    </span>
-                  </div>
-
-                  {customerHistory.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic">No tour requests logged yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {customerHistory.map((b) => {
-                        const prop = properties.find((p) => p.id === b.property_id);
-                        return (
-                          <div
-                            key={b.id}
-                            className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between text-xs gap-3"
-                          >
+                    {interestedProp && (
+                      <div className="mt-4">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1.5">
+                          Interested Property Target
+                        </span>
+                        <div
+                          onClick={() => setSelectedProperty(interestedProp)}
+                          className="flex items-center justify-between p-3 rounded-2xl bg-amber-500/10 border border-amber-400/25 hover:border-amber-400/50 transition-colors cursor-pointer group"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={interestedProp.image}
+                              alt={interestedProp.name}
+                              className="w-10 h-10 rounded-xl object-cover shrink-0"
+                            />
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 truncate">
-                                {prop ? prop.name : `Property ID: ${b.property_id}`}
+                              <p className="text-xs font-bold text-white group-hover:text-amber-300 truncate">
+                                {interestedProp.name}
                               </p>
-                              <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
-                                <Clock className="w-3 h-3 text-slate-400" />
-                                {formatDate(b.visit_date)} • {b.time_slot || b.visit_time}
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {interestedProp.location} • {formatCurrency(interestedProp.price)}
                               </p>
                             </div>
-                            <StatusBadge status={b.status} className="shrink-0" />
                           </div>
-                        );
-                      })}
+                          <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-300 shrink-0 ml-2" />
+                        </div>
+                      </div>
+                    )}
+
+                    {cust.notes && (
+                      <p className="mt-3 text-xs text-slate-400 italic">Notes: {cust.notes}</p>
+                    )}
+                  </div>
+
+                  {/* Tour History */}
+                  <div className="mt-6 pt-5 border-t border-emerald-900/60">
+                    <div className="flex items-center justify-between text-xs mb-3">
+                      <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                        <History className="w-3.5 h-3.5 text-amber-400" />
+                        Tour Booking History ({customerHistory.length})
+                      </span>
                     </div>
-                  )}
+
+                    {customerHistory.length === 0 ? (
+                      <p className="text-xs text-slate-500 italic">No tour requests logged yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {customerHistory.map((b) => {
+                          const prop = properties.find((p) => p.id === b.property_id);
+                          return (
+                            <div
+                              key={b.id}
+                              className="p-3 rounded-xl bg-[#040d0a] border border-emerald-900/60 flex items-center justify-between text-xs gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-white truncate">
+                                  {prop ? prop.name : `Property ID: ${b.property_id}`}
+                                </p>
+                                <p className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                                  <Clock className="w-3 h-3 text-amber-400" />
+                                  {formatDate(b.visit_date)} • {b.time_slot || b.visit_time}
+                                </p>
+                              </div>
+                              <StatusBadge status={b.status} className="shrink-0" />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* Customer Form Modal */}
       <CustomerFormModal
         isOpen={formModalOpen}
         onClose={() => setFormModalOpen(false)}
         initialData={customerToEdit}
       />
 
-      {/* Delete Confirmation */}
       <ConfirmModal
         isOpen={Boolean(customerToDelete)}
-        title="Remove Buyer Profile"
-        message={`Are you sure you want to remove buyer "${customerToDelete?.name}"?`}
-        confirmText="Yes, Remove Buyer"
+        title="Remove Buyer CRM Record"
+        message={`Are you sure you want to remove CRM buyer record "${customerToDelete?.name}"?`}
+        confirmText="Yes, Remove Record"
         onConfirm={handleDeleteConfirm}
         onCancel={() => setCustomerToDelete(null)}
       />

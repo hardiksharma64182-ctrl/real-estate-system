@@ -1,9 +1,27 @@
 ﻿import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Search, MapPin, Home, DollarSign, ArrowRight, ShieldCheck, Star, Users, Building } from 'lucide-react';
+import {
+  Search,
+  MapPin,
+  Home,
+  DollarSign,
+  ArrowRight,
+  ShieldCheck,
+  Building2,
+  Users,
+  UserCheck,
+  Loader2,
+} from 'lucide-react';
 
 export const HeroSection = () => {
-  const { setActiveTab, setSearchFilters, properties, agents, owners, customers } = useApp();
+  const {
+    setActiveTab,
+    setSearchFilters,
+    properties,
+    owners,
+    platformStats,
+    isLoading,
+  } = useApp();
 
   const [location, setLocation] = useState('');
   const [propertyType, setPropertyType] = useState('');
@@ -25,94 +43,105 @@ export const HeroSection = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const totalPropertiesCount = platformStats?.totalProperties ?? properties.length;
+  const registeredOwnersCount = platformStats?.registeredOwners ?? owners.length;
+  const registeredBuyersCount = platformStats?.registeredBuyers;
+  const statsLoading = isLoading || platformStats?.loading;
+
   return (
-    <div className="relative bg-slate-950 text-white overflow-hidden">
-      {/* Background Hero Image with Elegant Overlay */}
+    <section className="relative bg-[#03100c] text-white overflow-hidden">
+      {/* Background Architectural Villa Layer */}
       <div className="absolute inset-0 z-0">
         <img
-          src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2000&q=80"
-          alt="Luxury Architecture"
-          className="w-full h-full object-cover object-center opacity-25 scale-105 transition-transform duration-1000 ease-out"
+          src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2000&q=85"
+          alt="Luxury Architectural Villa"
+          className="w-full h-full object-cover object-center opacity-35 scale-105 transition-transform duration-1000 ease-out"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/60 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#03100c]/85 via-[#031510]/70 to-[#04100d]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#020b08]/95 via-[#031510]/65 to-transparent" />
+        <div className="absolute -top-24 right-1/4 w-[28rem] h-[28rem] rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-1/4 w-[26rem] h-[26rem] rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-28 lg:pt-28 lg:pb-36">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-24 lg:pt-28 lg:pb-32">
         <div className="max-w-3xl">
-          {/* Trust Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold mb-6 backdrop-blur-md animate-in fade-in slide-in-from-bottom-2">
+          {/* Prestige Pill */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-950/80 border border-amber-400/35 text-amber-300 text-xs font-semibold mb-7 backdrop-blur-md shadow-lg">
             <ShieldCheck className="w-4 h-4 text-amber-400" />
-            <span>Premier Real Estate Management Platform</span>
+            <span className="tracking-wider uppercase text-[11px]">
+              Verified Owners &amp; Private Buyer Platform
+            </span>
           </div>
 
-          {/* Main Headline */}
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
-            Find Your Perfect Property, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500">
-              Your Future Starts Here.
+          {/* Editorial Headline */}
+          <h1 className="font-display text-4xl sm:text-6xl lg:text-[4.25rem] font-bold tracking-tight text-white leading-[1.06]">
+            Architectural Sanctuaries, <br />
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-100 via-amber-400 to-amber-500">
+              Reserved for the Discerning.
             </span>
           </h1>
 
-          <p className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-            Explore curated waterfront villas, panoramic penthouses, and premier commercial hubs.
-            Connect directly with verified owners, licensed top-tier agents, and manage visits effortlessly.
+          <p className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl font-light">
+            Explore curated waterfront villas, skyline penthouses, and flagship commercial estates.
+            Connect directly with verified property owners and schedule private viewings seamlessly.
           </p>
         </div>
 
-        {/* Interactive Property Search Bar Card */}
-        <div className="mt-10 max-w-5xl bg-white/95 backdrop-blur-md rounded-3xl p-4 sm:p-6 shadow-2xl border border-white/20 text-slate-900">
+        {/* Glassmorphic Luxury Search Panel */}
+        <div className="mt-10 max-w-5xl luxury-glass rounded-3xl p-4 sm:p-6 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.8)]">
           <form onSubmit={handleSearch}>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 sm:gap-4 items-center">
               {/* Location Filter */}
-              <div className="p-2 sm:p-3 rounded-2xl hover:bg-slate-50 transition-colors">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-amber-600" />
+              <div className="p-3 rounded-2xl bg-black/30 hover:bg-black/45 border border-white/10 transition-colors">
+                <label className="block text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300 mb-1.5 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-amber-400" />
                   Location
                 </label>
                 <select
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full bg-transparent text-sm font-semibold text-slate-900 focus:outline-none cursor-pointer"
+                  className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none cursor-pointer [&>option]:bg-[#061813] [&>option]:text-white"
                 >
                   <option value="">All Locations</option>
                   {locations.map((item) => (
-                    <option key={item} value={item}>{item}</option>
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
                   ))}
                 </select>
               </div>
 
               {/* Property Type Filter */}
-              <div className="p-2 sm:p-3 rounded-2xl hover:bg-slate-50 transition-colors border-t md:border-t-0 md:border-l border-slate-200">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1.5">
-                  <Home className="w-3.5 h-3.5 text-amber-600" />
+              <div className="p-3 rounded-2xl bg-black/30 hover:bg-black/45 border border-white/10 transition-colors">
+                <label className="block text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300 mb-1.5 flex items-center gap-1.5">
+                  <Home className="w-3.5 h-3.5 text-amber-400" />
                   Property Type
                 </label>
                 <select
                   value={propertyType}
                   onChange={(e) => setPropertyType(e.target.value)}
-                  className="w-full bg-transparent text-sm font-semibold text-slate-900 focus:outline-none cursor-pointer"
+                  className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none cursor-pointer [&>option]:bg-[#061813] [&>option]:text-white"
                 >
                   <option value="">All Categories</option>
                   <option value="Villa">Luxury Villa</option>
-                  <option value="Apartment">Skyline Apartment / Penthouse</option>
-                  <option value="House">Modern House</option>
-                  <option value="Commercial">Commercial & Corporate Hub</option>
+                  <option value="Apartment">Skyline Penthouse / Apartment</option>
+                  <option value="House">Architectural House</option>
+                  <option value="Commercial">Commercial Estate</option>
                 </select>
               </div>
 
               {/* Budget Range Filter */}
-              <div className="p-2 sm:p-3 rounded-2xl hover:bg-slate-50 transition-colors border-t md:border-t-0 md:border-l border-slate-200">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5 text-amber-600" />
+              <div className="p-3 rounded-2xl bg-black/30 hover:bg-black/45 border border-white/10 transition-colors">
+                <label className="block text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300 mb-1.5 flex items-center gap-1.5">
+                  <DollarSign className="w-3.5 h-3.5 text-amber-400" />
                   Budget Range
                 </label>
                 <select
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
-                  className="w-full bg-transparent text-sm font-semibold text-slate-900 focus:outline-none cursor-pointer"
+                  className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none cursor-pointer [&>option]:bg-[#061813] [&>option]:text-white"
                 >
-                  <option value="">Any Budget</option>
+                  <option value="">Any Investment</option>
                   <option value="under2m">Under $2,000,000</option>
                   <option value="2m-4m">$2,000,000 - $4,000,000</option>
                   <option value="4m-8m">$4,000,000 - $8,000,000</option>
@@ -120,42 +149,87 @@ export const HeroSection = () => {
                 </select>
               </div>
 
-              {/* Search Submit Button */}
-              <div className="pt-2 md:pt-0">
+              {/* Find Properties CTA */}
+              <div className="pt-1 md:pt-0">
                 <button
                   type="submit"
-                  className="w-full h-14 bg-slate-950 hover:bg-slate-900 text-amber-400 font-bold text-sm rounded-2xl transition-all shadow-lg flex items-center justify-center gap-2 group cursor-pointer border border-amber-500/30 hover:border-amber-400"
+                  className="w-full h-16 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 font-extrabold text-sm rounded-2xl transition-all shadow-xl shadow-amber-500/20 flex items-center justify-center gap-2 group cursor-pointer"
                 >
-                  <Search className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+                  <Search className="w-4 h-4 text-slate-950 group-hover:scale-110 transition-transform" />
                   <span>Find Properties</span>
-                  <ArrowRight className="w-4 h-4 text-amber-400 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-4 h-4 text-slate-950 group-hover:translate-x-1 transition-transform" />
                 </button>
               </div>
             </div>
           </form>
         </div>
 
-        {/* Live Database Statistics */}
-        <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-slate-800/80">
-          <div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{properties.length}</div>
-            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Properties</div>
+        {/* Live Platform Statistics (Strictly 3 Metrics: Properties, Registered Owners, Registered Buyers) */}
+        <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-4xl">
+          <div className="p-5 rounded-2xl bg-black/35 border border-emerald-800/60 backdrop-blur-md flex items-center gap-4">
+            <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                {statsLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-amber-400 my-1" />
+                ) : (
+                  totalPropertiesCount
+                )}
+              </div>
+              <div className="text-[11px] uppercase tracking-[0.16em] text-slate-300 font-semibold mt-0.5">
+                Properties
+              </div>
+            </div>
           </div>
-          <div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-amber-400 tracking-tight">{owners.length}</div>
-            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Registered Owners</div>
+
+          <div className="p-5 rounded-2xl bg-black/35 border border-emerald-800/60 backdrop-blur-md flex items-center gap-4">
+            <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">
+                {statsLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-amber-400 my-1" />
+                ) : (
+                  registeredOwnersCount
+                )}
+              </div>
+              <div className="text-[11px] uppercase tracking-[0.16em] text-slate-300 font-semibold mt-0.5">
+                Registered Owners
+              </div>
+            </div>
           </div>
-          <div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{agents.length}</div>
-            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Registered Agents</div>
-          </div>
-          <div>
-            <div className="text-2xl sm:text-3xl font-extrabold text-amber-400 tracking-tight">{customers.length}</div>
-            <div className="text-xs uppercase tracking-wider text-slate-400 mt-1">Registered Buyers</div>
+
+          <div className="p-5 rounded-2xl bg-black/35 border border-emerald-800/60 backdrop-blur-md flex items-center gap-4">
+            <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <div
+                className="text-2xl sm:text-3xl font-black text-white tracking-tight"
+                title={
+                  registeredBuyersCount === null
+                    ? 'Apply get_public_platform_stats() RPC migration to display public buyer count'
+                    : 'Verified registered buyers in Supabase'
+                }
+              >
+                {statsLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-amber-400 my-1" />
+                ) : registeredBuyersCount !== null ? (
+                  registeredBuyersCount
+                ) : (
+                  '—'
+                )}
+              </div>
+              <div className="text-[11px] uppercase tracking-[0.16em] text-slate-300 font-semibold mt-0.5">
+                Registered Buyers
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
-

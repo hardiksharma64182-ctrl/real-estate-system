@@ -12,8 +12,7 @@ import {
   Phone,
   Mail,
   User,
-  Shield,
-  Star,
+  ShieldCheck,
   CheckCircle,
   Building,
   Edit2,
@@ -26,7 +25,6 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
     setSelectedProperty,
     setBookingProperty,
     owners,
-    agents,
     currentUser,
   } = useApp();
 
@@ -34,12 +32,11 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
 
   const property = selectedProperty;
   const owner = owners.find((o) => o.id === property.owner_id);
-  const agent = agents.find((a) => a.id === property.agent_id);
 
   const canManage =
     currentUser &&
     (currentUser.role === 'admin' ||
-      (currentUser.role === 'agent' && property.agent_id === currentUser.id));
+      (currentUser.role === 'owner' && String(property.owner_id) === String(currentUser.owner_id)));
 
   const handleBookTour = () => {
     setSelectedProperty(null);
@@ -49,50 +46,50 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
   const amenitiesList = Array.isArray(property.amenities)
     ? property.amenities
     : typeof property.amenities === 'string'
-    ? property.amenities.split(',').map((s) => s.trim())
+    ? property.amenities.split(',').map((s) => s.trim()).filter(Boolean)
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl my-8 bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl my-8 bg-[#071611] text-white rounded-3xl shadow-2xl border border-emerald-800/70 overflow-hidden">
         {/* Close Button */}
         <button
           onClick={() => setSelectedProperty(null)}
-          className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-slate-950/60 hover:bg-slate-950 text-white backdrop-blur-md transition-all cursor-pointer"
+          className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black text-white border border-white/15 backdrop-blur-md transition-all cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Hero Photo Banner */}
-        <div className="relative aspect-[21/9] sm:aspect-[2/1] w-full bg-slate-900 overflow-hidden">
+        <div className="relative aspect-[21/9] sm:aspect-[2/1] w-full bg-[#040d0a] overflow-hidden">
           <img
             src={property.image}
             alt={property.name}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#071611] via-black/30 to-transparent" />
 
-          {/* Badges on Top */}
+          {/* Top Badges */}
           <div className="absolute top-4 left-4 flex gap-2">
-            <TypeBadge type={property.type} className="bg-white/95 font-bold shadow-md" />
-            <StatusBadge status={property.availability} className="bg-white/95 font-bold shadow-md" />
+            <TypeBadge type={property.type} className="bg-black/75 text-white border-white/20 backdrop-blur-md font-bold" />
+            <StatusBadge status={property.availability} className="backdrop-blur-md font-bold shadow-md" />
           </div>
 
-          {/* Title & Price on Bottom */}
+          {/* Title & Price */}
           <div className="absolute bottom-6 left-6 right-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-white">
             <div>
-              <div className="flex items-center gap-1.5 text-xs text-amber-300 font-semibold mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-amber-300 font-semibold mb-1.5">
                 <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>{property.location}</span>
-                {property.address && <span className="opacity-80">({property.address})</span>}
+                {property.address && <span className="opacity-75">({property.address})</span>}
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight">
                 {property.name}
               </h2>
             </div>
             <div className="sm:text-right shrink-0">
-              <span className="text-xs uppercase font-bold tracking-wider text-slate-300 block">
-                Listing Price
+              <span className="text-[10px] uppercase font-bold tracking-[0.2em] text-emerald-300 block">
+                Listing Valuation
               </span>
               <span className="text-3xl sm:text-4xl font-black text-amber-400 drop-shadow-md">
                 {formatCurrency(property.price)}
@@ -101,74 +98,74 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
           </div>
         </div>
 
-        {/* Modal Content Body */}
-        <div className="p-6 sm:p-8 space-y-8 max-h-[60vh] overflow-y-auto">
-          {/* Key Specifications Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
+        {/* Modal Body */}
+        <div className="p-6 sm:p-8 space-y-7 max-h-[60vh] overflow-y-auto">
+          {/* Key Specifications */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-5 rounded-2xl bg-[#0a2119] border border-emerald-900/70">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-400 flex items-center justify-center shrink-0">
                 <Bed className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Bedrooms</p>
-                <p className="text-base font-bold text-slate-900">{property.bedrooms} Suites</p>
+                <p className="text-xs text-slate-400 font-medium">Bedrooms</p>
+                <p className="text-base font-bold text-white">{property.bedrooms} Suites</p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-400 flex items-center justify-center shrink-0">
                 <Bath className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Bathrooms</p>
-                <p className="text-base font-bold text-slate-900">{property.bathrooms} Baths</p>
+                <p className="text-xs text-slate-400 font-medium">Bathrooms</p>
+                <p className="text-base font-bold text-white">{property.bathrooms} Baths</p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-400 flex items-center justify-center shrink-0">
                 <Maximize2 className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Total Area</p>
-                <p className="text-base font-bold text-slate-900">{formatNumber(property.area_sqft)} sq. ft.</p>
+                <p className="text-xs text-slate-400 font-medium">Total Area</p>
+                <p className="text-base font-bold text-white">{formatNumber(property.area_sqft)} sq. ft.</p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-400 flex items-center justify-center shrink-0">
                 <Building className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-medium">Year Built</p>
-                <p className="text-base font-bold text-slate-900">{property.year_built || '2024'}</p>
+                <p className="text-xs text-slate-400 font-medium">Year Built</p>
+                <p className="text-base font-bold text-white">{property.year_built || '2024'}</p>
               </div>
             </div>
           </div>
 
           {/* Description */}
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Property Description & Architectural Highlights
+            <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400 mb-2">
+              Architectural Overview
             </h3>
-            <p className="text-sm text-slate-700 leading-relaxed">
-              {property.description}
+            <p className="text-sm text-slate-300 leading-relaxed">
+              {property.description || 'Bespoke luxury estate registered on the LUXE ESTATE platform.'}
             </p>
           </div>
 
-          {/* Amenities & Features */}
+          {/* Amenities */}
           {amenitiesList.length > 0 && (
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
-                Included Amenities & Premium Features
+              <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400 mb-3">
+                Signature Amenities &amp; Features
               </h3>
               <div className="flex flex-wrap gap-2">
                 {amenitiesList.map((item, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0b241c] border border-emerald-900/70 text-slate-200 text-xs font-semibold"
                   >
-                    <CheckCircle className="w-3.5 h-3.5 text-amber-600" />
+                    <CheckCircle className="w-3.5 h-3.5 text-amber-400" />
                     <span>{item}</span>
                   </span>
                 ))}
@@ -176,31 +173,34 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
             </div>
           )}
 
-          {/* Owner & Agent Representation Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-            {/* Owner Box */}
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                <User className="w-4 h-4 text-amber-600" />
+          {/* Owner & Direct Verification Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
+            <div className="p-5 rounded-2xl bg-[#0a2119] border border-emerald-900/70">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400 mb-3">
+                <User className="w-4 h-4" />
                 <span>Verified Property Owner</span>
               </div>
               {owner ? (
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">{owner.name}</h4>
-                  <p className="text-xs text-slate-500 mt-0.5">{owner.address}</p>
-                  <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                    <p className="flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-slate-400" />
-                      <a href={`tel:${owner.phone}`} className="hover:text-amber-600 transition-colors font-medium">
-                        {owner.phone}
-                      </a>
-                    </p>
-                    <p className="flex items-center gap-2">
-                      <Mail className="w-3.5 h-3.5 text-slate-400" />
-                      <a href={`mailto:${owner.email}`} className="hover:text-amber-600 transition-colors font-medium">
-                        {owner.email}
-                      </a>
-                    </p>
+                  <h4 className="text-sm font-bold text-white">{owner.name}</h4>
+                  {owner.address && <p className="text-xs text-slate-400 mt-0.5">{owner.address}</p>}
+                  <div className="mt-3 space-y-1.5 text-xs text-slate-300">
+                    {owner.phone && (
+                      <p className="flex items-center gap-2">
+                        <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                        <a href={`tel:${owner.phone}`} className="hover:text-amber-300 transition-colors font-medium">
+                          {owner.phone}
+                        </a>
+                      </p>
+                    )}
+                    {owner.email && (
+                      <p className="flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5 text-emerald-400" />
+                        <a href={`mailto:${owner.email}`} className="hover:text-amber-300 transition-colors font-medium">
+                          {owner.email}
+                        </a>
+                      </p>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -208,43 +208,27 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
               )}
             </div>
 
-            {/* Agent Box */}
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                <Shield className="w-4 h-4 text-amber-600" />
-                <span>Dedicated Listing Broker</span>
-              </div>
-              {agent ? (
-                <div className="flex items-start gap-3.5">
-                  <img
-                    src={agent.photo}
-                    alt={agent.name}
-                    className="w-12 h-12 rounded-xl object-cover border border-amber-400/50 shrink-0"
-                  />
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">{agent.name}</h4>
-                    <p className="text-xs text-amber-700 font-semibold">{agent.specialty}</p>
-                    <div className="mt-2 space-y-1 text-xs text-slate-600">
-                      <p className="flex items-center gap-1.5">
-                        <Phone className="w-3 h-3 text-slate-400" />
-                        <span>{agent.phone}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Mail className="w-3 h-3 text-slate-400" />
-                        <span>{agent.email}</span>
-                      </p>
-                    </div>
-                  </div>
+            <div className="p-5 rounded-2xl bg-[#0a2119] border border-emerald-900/70 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Direct Private Viewing</span>
                 </div>
-              ) : (
-                <p className="text-xs text-slate-400">Concierge Desk Agent</p>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Tour requests are coordinated directly with the verified property owner and LUXE ESTATE administration with real-time confirmation tracking.
+                </p>
+              </div>
+              {property.latitude != null && property.longitude != null && (
+                <p className="text-[11px] font-mono text-amber-300/90 mt-3">
+                  GPS Verified: {Number(property.latitude).toFixed(4)}, {Number(property.longitude).toFixed(4)}
+                </p>
               )}
             </div>
           </div>
         </div>
 
-        {/* Modal Actions Footer */}
-        <div className="p-6 bg-slate-50 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+        {/* Footer Actions */}
+        <div className="p-6 bg-[#040f0b] border-t border-emerald-900/60 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {canManage && (
               <>
@@ -255,9 +239,9 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
                     setSelectedProperty(null);
                     if (onEdit) onEdit(toEdit);
                   }}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#0a231c] border border-emerald-800 text-slate-200 hover:border-amber-400/50 flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                  <Edit2 className="w-3.5 h-3.5 text-amber-400" />
                   <span>Edit Property</span>
                 </button>
                 <button
@@ -267,7 +251,7 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
                     setSelectedProperty(null);
                     if (onDelete) onDelete(toDelete);
                   }}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete</span>
@@ -280,7 +264,7 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
             <button
               type="button"
               onClick={() => setSelectedProperty(null)}
-              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-900 rounded-xl transition-colors cursor-pointer"
+              className="px-5 py-2.5 text-sm font-semibold text-slate-300 hover:text-white rounded-xl transition-colors cursor-pointer"
             >
               Close
             </button>
@@ -288,13 +272,13 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
               type="button"
               onClick={handleBookTour}
               disabled={property.availability === 'Sold'}
-              className={`flex-1 sm:flex-initial px-6 py-2.5 text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial px-6 py-2.5 text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer ${
                 property.availability === 'Sold'
-                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                  : 'bg-slate-900 hover:bg-slate-800 text-amber-400'
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950'
               }`}
             >
-              <Calendar className="w-4 h-4 text-amber-400" />
+              <Calendar className="w-4 h-4" />
               <span>Schedule Private Tour</span>
             </button>
           </div>

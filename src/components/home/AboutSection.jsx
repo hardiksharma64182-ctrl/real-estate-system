@@ -7,78 +7,78 @@ export const AboutSection = () => {
 
   const values = [
     {
-      title: 'Property Listings',
-      desc: 'Explore property listings with available details, images, pricing, and location information.',
+      title: 'Verified Owner Listings',
+      desc: 'Every property is published directly by verified title holders or executive administrators.',
     },
     {
-      title: 'Agent Directory',
-      desc: 'Browse agent profiles and view their available experience and professional information.',
+      title: 'Direct Owner Stewardship',
+      desc: 'Owners manage asset pricing, availability, map coordinates, and incoming showing requests in real time.',
     },
     {
-      title: 'Tour Scheduling',
-      desc: 'Submit property tour requests and track booking status through the platform.',
+      title: 'Private Tour Concierge',
+      desc: 'Discerning buyers schedule preferred walkthrough slots and track approval status effortlessly.',
     },
     {
-      title: 'Centralized Management',
-      desc: 'Manage property listings, owners, agents, buyers, and bookings in one platform.',
+      title: 'Executive Governance',
+      desc: 'Unified administration across properties, verified owners, registered buyers, and scheduled bookings.',
     },
   ];
 
   return (
-    <section className="py-24 bg-slate-900 text-white overflow-hidden relative">
+    <section className="py-24 bg-gradient-to-b from-[#041410] via-[#061c16] to-[#040d0b] text-white overflow-hidden relative border-y border-emerald-900/50">
       <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
           <div className="relative">
-            <div className="relative rounded-3xl overflow-hidden shadow-2xl border border-slate-800 aspect-[4/3]">
+            <div className="relative rounded-3xl overflow-hidden shadow-2xl border border-emerald-800/70 aspect-[4/3]">
               <img
-                src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80"
-                alt="Modern residential property"
+                src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85"
+                alt="Architectural Luxury Residence"
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#030d0a]/80 via-transparent to-transparent" />
             </div>
 
-            <div className="absolute -bottom-8 -right-4 sm:right-6 bg-slate-950/95 border border-amber-500/30 backdrop-blur-md p-5 rounded-2xl shadow-2xl max-w-xs">
+            <div className="absolute -bottom-7 -right-3 sm:right-6 luxury-glass p-5 rounded-2xl shadow-2xl max-w-xs">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <div>
-                  <div className="text-lg font-black text-white">One Platform</div>
-                  <div className="text-xs text-slate-400">Real Estate Management</div>
+                  <div className="text-base font-black text-white">Three-Role Architecture</div>
+                  <div className="text-xs text-emerald-300">Admin • Owner • Buyer</div>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-slate-300">
-                Property information and management tools in one centralized platform.
+              <p className="mt-2.5 text-xs text-slate-300 leading-relaxed">
+                Direct transparency between property owners and qualified buyers with executive oversight.
               </p>
             </div>
           </div>
 
           <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>About LuxeEstate</span>
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span className="uppercase tracking-widest text-[11px]">About LUXE ESTATE</span>
             </div>
 
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
-              A Smarter Way to Explore & Manage
-              <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500">
-                Real Estate.
+            <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1]">
+              Direct Prestige Between <br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-100 via-amber-400 to-amber-500">
+                Verified Owners &amp; Buyers.
               </span>
             </h2>
 
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              LuxeEstate brings property listings, owner and agent profiles, buyer management, and booking tools together in one platform. Explore available properties and manage real estate activities through a centralized system.
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed font-light">
+              LUXE ESTATE brings curated property portfolios, verified ownership records, private buyer profiles, and real-time tour scheduling together inside a single cloud-native platform.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
               {values.map((v) => (
                 <div
                   key={v.title}
-                  className="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/60 hover:border-amber-500/40 transition-colors"
+                  className="p-4 rounded-2xl bg-[#071e18]/80 border border-emerald-900/70 hover:border-amber-400/40 transition-colors"
                 >
                   <div className="flex items-center gap-2 mb-1.5">
                     <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
@@ -92,12 +92,12 @@ export const AboutSection = () => {
             <div className="pt-4 flex items-center gap-4 flex-wrap">
               <button
                 onClick={() => {
-                  setActiveTab('agents');
+                  setActiveTab('properties');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 text-sm font-extrabold shadow-lg transition-all flex items-center gap-2 cursor-pointer"
               >
-                <span>Meet Our Agents</span>
+                <span>Explore Portfolio</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -106,9 +106,9 @@ export const AboutSection = () => {
                   setActiveTab('owners');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition-all cursor-pointer"
+                className="px-6 py-3.5 rounded-xl bg-[#09211a] border border-emerald-800 hover:border-amber-400/40 text-slate-100 text-sm font-semibold transition-all cursor-pointer"
               >
-                Owner Portal
+                Verified Owners
               </button>
             </div>
           </div>

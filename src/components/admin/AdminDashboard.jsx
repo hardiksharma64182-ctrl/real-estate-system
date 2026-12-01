@@ -13,10 +13,8 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import {
   Building,
   Users,
-  Shield,
   UserCheck,
   Calendar,
-  CheckCircle,
   Clock,
   TrendingUp,
   ExternalLink,
@@ -42,7 +40,7 @@ export const AdminDashboard = () => {
     setAdminSection,
     properties,
     owners,
-    agents,
+    buyerProfiles,
     bookings,
     updateBookingStatus,
     setSelectedProperty,
@@ -63,6 +61,7 @@ export const AdminDashboard = () => {
   const [profiles, setProfiles] = useState([]);
   const [settingsOwners, setSettingsOwners] = useState([]);
   const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profilesError, setProfilesError] = useState('');
   const [userSearch, setUserSearch] = useState('');
   const [linkingProfileId, setLinkingProfileId] = useState(null);
 
@@ -88,10 +87,11 @@ export const AdminDashboard = () => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setProfilesLoading(true);
+    setProfilesError('');
     try {
       const [profilesRes, ownersRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('owners').select('id, name, email').order('created_at', { ascending: false }),
+        supabase.from('owners').select('id, name, email, phone, created_at').order('created_at', { ascending: false }),
       ]);
       if (profilesRes.error) throw profilesRes.error;
       setProfiles(profilesRes.data || []);
@@ -100,6 +100,7 @@ export const AdminDashboard = () => {
       }
     } catch (err) {
       console.warn('Could not load profiles:', err.message);
+      setProfilesError(err.message || 'Could not load user profiles.');
     } finally {
       setProfilesLoading(false);
     }
@@ -189,10 +190,10 @@ export const AdminDashboard = () => {
     URL.revokeObjectURL(url);
   };
 
-  // If sub-page selected in sidebar, render that view
+  // Sub-views
   if (adminSection === 'properties') {
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c]">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 overflow-x-hidden">
           <PropertiesPage />
@@ -203,7 +204,7 @@ export const AdminDashboard = () => {
 
   if (adminSection === 'owners') {
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c]">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 overflow-x-hidden">
           <OwnersPage />
@@ -214,7 +215,7 @@ export const AdminDashboard = () => {
 
   if (adminSection === 'customers') {
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c]">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 overflow-x-hidden">
           <CustomersPage />
@@ -225,7 +226,7 @@ export const AdminDashboard = () => {
 
   if (adminSection === 'bookings') {
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c]">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 overflow-x-hidden">
           <BookingsPage />
@@ -294,49 +295,49 @@ export const AdminDashboard = () => {
     };
 
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c] text-white">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 p-6 sm:p-10 max-w-7xl mx-auto w-full space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-emerald-900/60">
             <div>
-              <span className="text-xs uppercase font-bold tracking-widest text-amber-600">
-                Financial Ledger & Reports
+              <span className="text-xs uppercase font-bold tracking-[0.2em] text-amber-400">
+                Financial Ledger &amp; Reports
               </span>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                Payments & Revenue Reports
+              <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mt-1">
+                Payments &amp; Revenue Reports
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-400 mt-1">
                 Audit verified production transactions separately from demo records and export executive reports.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 onClick={loadPayments}
-                className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="p-2.5 rounded-xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-200 cursor-pointer"
                 title="Refresh payments"
               >
-                <RefreshCw className={`w-4 h-4 ${paymentsLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 text-amber-400 ${paymentsLoading ? 'animate-spin' : ''}`} />
               </button>
               <button
                 onClick={handleExportPortfolio}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-100 text-xs font-bold cursor-pointer"
               >
-                <Download className="w-4 h-4 text-amber-600" />
+                <Download className="w-4 h-4 text-amber-400" />
                 <span>Export Portfolio CSV</span>
               </button>
               <button
                 onClick={handleExportPayments}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer"
               >
-                <Download className="w-4 h-4 text-amber-400" />
+                <Download className="w-4 h-4" />
                 <span>Export Payments CSV</span>
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-md">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-3">
+            <div className="p-5 rounded-3xl luxury-card">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
                 <DollarSign className="w-5 h-5" />
               </div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
@@ -350,54 +351,54 @@ export const AdminDashboard = () => {
               </span>
             </div>
 
-            <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-3">
+            <div className="p-5 rounded-3xl luxury-card">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
                 Demo / Test Volume
               </span>
-              <div className="text-2xl font-black text-slate-900 mt-1">
+              <div className="text-2xl font-black text-white mt-1">
                 {formatCurrency(demoVolume)}
               </div>
-              <span className="text-[11px] text-amber-700 font-semibold mt-0.5 block">
+              <span className="text-[11px] text-amber-300 font-semibold mt-0.5 block">
                 {demoPayments.length} non-production records
               </span>
             </div>
 
-            <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-              <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center mb-3">
+            <div className="p-5 rounded-3xl luxury-card">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-3">
                 <Clock className="w-5 h-5" />
               </div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
                 Pending / Failed
               </span>
-              <div className="text-2xl font-black text-slate-900 mt-1">{pendingOrFailed.length}</div>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">Requires review</span>
+              <div className="text-2xl font-black text-white mt-1">{pendingOrFailed.length}</div>
+              <span className="text-[11px] text-slate-400 mt-0.5 block">Requires review</span>
             </div>
 
-            <div className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-              <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center mb-3">
+            <div className="p-5 rounded-3xl luxury-card">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center mb-3">
                 <CreditCard className="w-5 h-5" />
               </div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
                 Total Records
               </span>
-              <div className="text-2xl font-black text-slate-900 mt-1">{payments.length}</div>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">All ledger entries</span>
+              <div className="text-2xl font-black text-white mt-1">{payments.length}</div>
+              <span className="text-[11px] text-slate-400 mt-0.5 block">All ledger entries</span>
             </div>
           </div>
 
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-5">
+          <div className="p-6 rounded-3xl luxury-card space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
                   value={paymentSearch}
                   onChange={(e) => setPaymentSearch(e.target.value)}
                   placeholder="Search by buyer, property, or transaction ID..."
-                  className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#040d0a] border border-emerald-900/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -407,8 +408,8 @@ export const AdminDashboard = () => {
                     onClick={() => setPaymentStatusFilter(st)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
                       paymentStatusFilter === st
-                        ? 'bg-slate-900 text-amber-400'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-[#040d0a] border border-emerald-900/60 text-slate-300 hover:text-white'
                     }`}
                   >
                     {st.replace('_', ' ')}
@@ -419,7 +420,7 @@ export const AdminDashboard = () => {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+                <thead className="bg-[#040d0a] text-amber-400 uppercase text-[10px] font-bold border-b border-emerald-900/60">
                   <tr>
                     <th className="px-4 py-3">Transaction</th>
                     <th className="px-4 py-3">Property</th>
@@ -430,12 +431,12 @@ export const AdminDashboard = () => {
                     <th className="px-4 py-3">Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-emerald-950/70">
                   {filteredPayments.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                        <CreditCard className="w-9 h-9 text-slate-300 mx-auto mb-2" />
-                        <p className="font-bold text-slate-700">No payment records found</p>
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                        <CreditCard className="w-9 h-9 text-amber-400/50 mx-auto mb-2" />
+                        <p className="font-bold text-white">No payment records found</p>
                         <p className="text-[11px] mt-1">
                           Verified and demo transactions will appear here once recorded.
                         </p>
@@ -443,28 +444,28 @@ export const AdminDashboard = () => {
                     </tr>
                   ) : (
                     filteredPayments.map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50/80">
-                        <td className="px-4 py-3.5 font-mono font-semibold text-slate-800">
+                      <tr key={p.id} className="hover:bg-emerald-950/35">
+                        <td className="px-4 py-3.5 font-mono font-semibold text-white">
                           {p.transaction_id || p.id}
                           <div className="text-[10px] font-sans text-slate-400">{p.payment_method}</div>
                         </td>
-                        <td className="px-4 py-3.5 font-semibold text-slate-900">
+                        <td className="px-4 py-3.5 font-semibold text-slate-200">
                           {p.property_name || p.property_id || 'General'}
                         </td>
-                        <td className="px-4 py-3.5 text-slate-700">
-                          <div className="font-semibold">{p.customer_name}</div>
+                        <td className="px-4 py-3.5 text-slate-300">
+                          <div className="font-semibold text-white">{p.customer_name}</div>
                           <div className="text-[11px] text-slate-400">{p.customer_email}</div>
                         </td>
-                        <td className="px-4 py-3.5 font-extrabold text-slate-900">
+                        <td className="px-4 py-3.5 font-extrabold text-amber-300">
                           {formatCurrency(p.amount)}
                         </td>
                         <td className="px-4 py-3.5">
                           {p.is_demo || p.status === 'Demo_Completed' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">
                               Demo
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
                               Production
                             </span>
                           )}
@@ -472,7 +473,7 @@ export const AdminDashboard = () => {
                         <td className="px-4 py-3.5">
                           <StatusBadge status={p.status === 'Demo_Completed' ? 'Pending' : p.status} />
                         </td>
-                        <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">
                           {formatDate(p.created_at)}
                         </td>
                       </tr>
@@ -491,9 +492,7 @@ export const AdminDashboard = () => {
   if (adminSection === 'settings') {
     const dbStatus = dataService.getDbStatus();
     const resolvedOwnersList = settingsOwners.length > 0 ? settingsOwners : owners;
-    const ownersById = new Map(
-      resolvedOwnersList.map((o) => [String(o.id), o])
-    );
+    const ownersById = new Map(resolvedOwnersList.map((o) => [String(o.id), o]));
 
     const getRoleDisplayLabel = (role) => {
       if (role === 'admin') return 'Admin';
@@ -524,38 +523,37 @@ export const AdminDashboard = () => {
     });
 
     return (
-      <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c] text-white">
         <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
         <div className="flex-1 p-6 sm:p-10 max-w-7xl mx-auto w-full space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-emerald-900/60">
             <div>
-              <span className="text-xs uppercase font-bold tracking-widest text-amber-600">
+              <span className="text-xs uppercase font-bold tracking-[0.2em] text-amber-400">
                 System Administration
               </span>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                Users & Website Settings
+              <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mt-1">
+                Users &amp; Website Settings
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Manage user owner-links, customize website appearance, and inspect cloud database connectivity.
+              <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                Manage owner account linking, customize website appearance, and inspect cloud connectivity.
               </p>
             </div>
             <button
               onClick={loadProfiles}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-200 text-xs font-bold cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 ${profilesLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 text-amber-400 ${profilesLoading ? 'animate-spin' : ''}`} />
               <span>Sync Users</span>
             </button>
           </div>
 
-          {/* Website Appearance & Database Settings */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
-              <div className="flex items-center gap-2 text-xs uppercase font-bold tracking-wider text-amber-600 mb-1">
+            <div className="lg:col-span-2 p-6 rounded-3xl luxury-card">
+              <div className="flex items-center gap-2 text-xs uppercase font-bold tracking-wider text-amber-400 mb-1">
                 <Palette className="w-4 h-4" />
-                <span>Website Theme & Branding</span>
+                <span>Website Theme &amp; Branding</span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-4">Active Color Palette</h3>
+              <h3 className="text-lg font-bold text-white mb-4">Active Color Palette</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {THEMES.map((t) => {
                   const isCurrent = t.id === currentTheme;
@@ -573,28 +571,28 @@ export const AdminDashboard = () => {
                       }}
                       className={`p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between cursor-pointer ${
                         isCurrent
-                          ? 'border-amber-500 bg-amber-50/40 shadow-xs'
-                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                          ? 'border-amber-400 bg-amber-500/15 shadow-xs'
+                          : 'border-emerald-900/70 hover:border-emerald-700 bg-[#040d0a]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <div className="flex items-center -space-x-1.5">
                           <span
-                            className="w-5 h-5 rounded-full border-2 border-white shadow-xs"
+                            className="w-5 h-5 rounded-full border-2 border-white/80 shadow-xs"
                             style={{ backgroundColor: t.primaryColor }}
                           />
                           <span
-                            className="w-5 h-5 rounded-full border-2 border-white shadow-xs"
+                            className="w-5 h-5 rounded-full border-2 border-white/80 shadow-xs"
                             style={{ backgroundColor: t.accentColor }}
                           />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-slate-900">{t.name}</p>
-                          <p className="text-[10px] text-slate-500">{t.subtitle}</p>
+                          <p className="text-xs font-bold text-white">{t.name}</p>
+                          <p className="text-[10px] text-slate-400">{t.subtitle}</p>
                         </div>
                       </div>
                       {isCurrent && (
-                        <span className="w-5 h-5 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center">
+                        <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center">
                           <Check className="w-3 h-3" />
                         </span>
                       )}
@@ -604,27 +602,27 @@ export const AdminDashboard = () => {
               </div>
             </div>
 
-            <div className="p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-md flex flex-col justify-between">
+            <div className="p-6 rounded-3xl luxury-card flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 text-xs uppercase font-bold tracking-wider text-amber-400 mb-2">
                   <Database className="w-4 h-4" />
                   <span>Cloud Engine</span>
                 </div>
-                <h3 className="text-lg font-bold">Supabase Connection</h3>
+                <h3 className="text-lg font-bold text-white">Supabase Connection</h3>
                 <p className="text-xs text-slate-400 mt-1">
                   Status:{' '}
                   <span className={dbStatus.connected ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
                     {dbStatus.connected ? 'Connected' : 'Not Configured'}
                   </span>
                 </p>
-                <p className="text-[11px] font-mono text-slate-400 mt-2 break-all bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[11px] font-mono text-slate-400 mt-3 break-all bg-[#040d0a] p-3 rounded-xl border border-emerald-900/70">
                   {dbStatus.url}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSupabaseModalOpen(true)}
-                className="mt-5 w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer flex items-center justify-center gap-2"
+                className="mt-5 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 hover:brightness-105 text-slate-950 font-extrabold text-xs cursor-pointer flex items-center justify-center gap-2"
               >
                 <Settings className="w-4 h-4" />
                 <span>Configure Database Keys</span>
@@ -633,29 +631,35 @@ export const AdminDashboard = () => {
           </div>
 
           {/* Registered Profiles & Owner Linking */}
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-5">
+          <div className="p-6 rounded-3xl luxury-card space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Registered Platform Users</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  View authenticated user roles and link property owners to their owner profile.
+                <h3 className="text-lg font-bold text-white">Registered Platform Users</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  View authenticated user roles (Admin, Owner, Buyer) and link owner profiles cleanly.
                 </p>
               </div>
               <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+                <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-2.5" />
                 <input
                   type="text"
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder="Filter users by name, email, role..."
-                  className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                  className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#040d0a] border border-emerald-900/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
             </div>
 
+            {profilesError && (
+              <div className="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-300 text-xs">
+                {profilesError}
+              </div>
+            )}
+
             {unlinkedOwnerProfilesCount > 0 && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/35 text-amber-200 text-xs flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <span>
                   <strong>{unlinkedOwnerProfilesCount}</strong>{' '}
                   {unlinkedOwnerProfilesCount === 1
@@ -669,7 +673,7 @@ export const AdminDashboard = () => {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+                <thead className="bg-[#040d0a] text-amber-400 uppercase text-[10px] font-bold border-b border-emerald-900/60">
                   <tr>
                     <th className="px-4 py-3">User</th>
                     <th className="px-4 py-3">Email</th>
@@ -678,10 +682,10 @@ export const AdminDashboard = () => {
                     <th className="px-4 py-3">Joined</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-emerald-950/70">
                   {filteredProfiles.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                      <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
                         No user profiles found.
                       </td>
                     </tr>
@@ -699,24 +703,24 @@ export const AdminDashboard = () => {
                       const showNotLinked = isMissingOwnerId || isInvalidOwnerLink;
 
                       return (
-                        <tr key={u.id} className="hover:bg-slate-50/80">
-                          <td className="px-4 py-3.5 font-bold text-slate-900">{u.name}</td>
-                          <td className="px-4 py-3.5 font-mono text-slate-600">{u.email}</td>
+                        <tr key={u.id} className="hover:bg-emerald-950/35">
+                          <td className="px-4 py-3.5 font-bold text-white">{u.name}</td>
+                          <td className="px-4 py-3.5 font-mono text-slate-300">{u.email}</td>
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                   u.role === 'admin'
-                                    ? 'bg-amber-100 text-amber-800'
+                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
                                     : u.role === 'owner'
-                                    ? 'bg-sky-100 text-sky-800'
-                                    : 'bg-emerald-100 text-emerald-800'
+                                    ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
                                 }`}
                               >
                                 {getRoleDisplayLabel(u.role)}
                               </span>
                               {showNotLinked && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">
                                   Not Linked
                                 </span>
                               )}
@@ -726,16 +730,16 @@ export const AdminDashboard = () => {
                             {u.role === 'admin' ? (
                               <span className="text-[11px] text-slate-400">Administrator</span>
                             ) : u.role === 'customer' ? (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#040d0a] border border-emerald-900/60 text-slate-300 text-[11px] font-medium">
                                 Not an Owner (Buyer)
                               </span>
                             ) : isOwnerRole && linkedOwner ? (
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <div className="font-semibold text-emerald-700">
+                                  <div className="font-semibold text-emerald-300">
                                     {linkedOwner.name}
                                   </div>
-                                  <div className="text-[11px] font-mono text-slate-500">
+                                  <div className="text-[11px] font-mono text-slate-400">
                                     {linkedOwner.id}
                                   </div>
                                 </div>
@@ -744,7 +748,7 @@ export const AdminDashboard = () => {
                                     value={linkedOwner.id}
                                     disabled={Boolean(linkingProfileId)}
                                     onChange={(e) => handleLinkOwnerProfile(u.id, e.target.value)}
-                                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 disabled:opacity-60"
+                                    className="px-2 py-1 rounded-lg border border-emerald-900/80 bg-[#040d0a] text-[11px] text-slate-200 disabled:opacity-60"
                                     aria-label={`Change linked owner for ${u.email}`}
                                   >
                                     {resolvedOwnersList.map((o) => (
@@ -757,10 +761,10 @@ export const AdminDashboard = () => {
                               </div>
                             ) : isOwnerRole ? (
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] font-semibold">
                                   Not Linked
                                   {isInvalidOwnerLink && (
-                                    <span className="ml-1 font-mono text-[10px] text-amber-700">
+                                    <span className="ml-1 font-mono text-[10px] text-amber-200">
                                       ({trimmedOwnerId})
                                     </span>
                                   )}
@@ -770,7 +774,7 @@ export const AdminDashboard = () => {
                                     value=""
                                     disabled={Boolean(linkingProfileId)}
                                     onChange={(e) => handleLinkOwnerProfile(u.id, e.target.value)}
-                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 disabled:opacity-60"
+                                    className="px-2.5 py-1.5 rounded-lg border border-emerald-900/80 bg-[#040d0a] text-xs text-slate-200 disabled:opacity-60"
                                   >
                                     <option value="">Select existing owner...</option>
                                     {resolvedOwnersList.map((o) => (
@@ -785,7 +789,7 @@ export const AdminDashboard = () => {
                                     type="button"
                                     disabled={Boolean(linkingProfileId)}
                                     onClick={() => handleCreateAndLinkOwner(u)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                                     title="Create a public.owners record from this profile and link profiles.owner_id"
                                   >
                                     <Plus className="w-3.5 h-3.5" />
@@ -796,12 +800,12 @@ export const AdminDashboard = () => {
                                 )}
                               </div>
                             ) : (
-                              <span className="text-[11px] text-slate-500">
+                              <span className="text-[11px] text-slate-400">
                                 {getRoleDisplayLabel(u.role)}
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">
                             {formatDate(u.created_at)}
                           </td>
                         </tr>
@@ -818,11 +822,15 @@ export const AdminDashboard = () => {
   }
 
   // ===================== OVERVIEW DASHBOARD =====================
+  const effectiveBuyerProfiles =
+    profiles.length > 0
+      ? profiles.filter((p) => p.role === 'customer')
+      : buyerProfiles;
+
   const totalProperties = properties.length;
   const availableProperties = properties.filter((p) => p.availability === 'Available').length;
   const totalOwners = owners.length;
-  const totalAgents = agents.length;
-  const totalBuyers = profiles.filter((p) => p.role === 'customer').length;
+  const totalBuyers = effectiveBuyerProfiles.length;
   const totalBookings = bookings.length;
   const pendingBookings = bookings.filter((b) => b.status === 'Pending').length;
   const approvedBookings = bookings.filter((b) => b.status === 'Approved').length;
@@ -831,7 +839,6 @@ export const AdminDashboard = () => {
 
   const totalPortfolioValue = properties.reduce((sum, p) => sum + (Number(p.price) || 0), 0);
 
-  // Property distribution by type
   const typeCounts = {
     Villa: properties.filter((p) => p.type === 'Villa').length,
     Apartment: properties.filter((p) => p.type === 'Apartment').length,
@@ -839,13 +846,11 @@ export const AdminDashboard = () => {
     Commercial: properties.filter((p) => p.type === 'Commercial').length,
   };
 
-  // Recent Bookings (top 4)
-  const recentBookings = [...bookings].slice(0, 4);
-
-  // Recent Listings (top 4)
+  const recentBookings = [...bookings].slice(0, 5);
   const recentListings = [...properties].slice(0, 4);
+  const recentBuyers = [...effectiveBuyerProfiles].slice(0, 5);
+  const recentOwners = [...owners].slice(0, 5);
 
-  // Monthly statistics data for interactive chart
   const monthlyStats = Array.from({ length: 6 }, (_, index) => {
     const date = new Date();
     date.setDate(1);
@@ -856,11 +861,7 @@ export const AdminDashboard = () => {
 
     const tours = bookings.filter((booking) => {
       if (!booking.visit_date) return false;
-
-      const [visitYear, visitMonth] = booking.visit_date
-        .split('-')
-        .map(Number);
-
+      const [visitYear, visitMonth] = booking.visit_date.split('-').map(Number);
       return visitYear === year && visitMonth - 1 === monthIndex;
     }).length;
 
@@ -870,26 +871,24 @@ export const AdminDashboard = () => {
     };
   });
 
+  const maxMonthlyTours = Math.max(4, ...monthlyStats.map((m) => m.tours));
+
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
-      {/* Admin Sidebar */}
+    <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c] text-white">
       <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
 
-      {/* Main Content Area */}
       <div className="flex-1 p-6 sm:p-10 max-w-7xl mx-auto w-full space-y-8">
         {/* Top Control Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-emerald-900/60">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs uppercase font-bold tracking-widest text-amber-600">
-                Executive Portal
-              </span>
-            </div>
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-              Admin Analytics & Operations
+            <span className="text-xs uppercase font-bold tracking-[0.2em] text-amber-400">
+              Executive Command Console
+            </span>
+            <h1 className="font-display text-3xl sm:text-5xl font-bold text-white tracking-tight mt-1">
+              Admin Analytics &amp; Operations
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Real-time synchronization across real estate portfolio, bookings, and agents.
+            <p className="text-xs sm:text-sm text-slate-400 mt-1">
+              Real-time synchronization across properties, verified owners, registered buyers, and tour bookings.
             </p>
           </div>
 
@@ -899,191 +898,183 @@ export const AdminDashboard = () => {
                 refreshData();
                 loadProfiles();
               }}
-              className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-200 transition-colors cursor-pointer"
               title="Refresh database"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className={`w-4 h-4 text-amber-400 ${profilesLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={() => setAdminSection('properties')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 text-xs font-extrabold shadow-lg transition-all cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-amber-400" />
-              <span>Add Property</span>
+              <Plus className="w-4 h-4" />
+              <span>Manage Properties</span>
             </button>
           </div>
         </div>
 
-        {/* KPI Stat Cards (6 Key Metrics Required) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {/* 1. Total Properties */}
+        {/* KPI Cards (5 Core Metrics) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div
             onClick={() => setAdminSection('properties')}
-            className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer group"
+            className="p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <Building className="w-5 h-5" />
             </div>
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
               Total Properties
             </span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{totalProperties}</div>
-            <span className="text-[11px] text-amber-700 font-semibold mt-0.5 block">
+            <div className="text-2xl font-black text-white mt-1">{totalProperties}</div>
+            <span className="text-[11px] text-amber-300 font-semibold mt-0.5 block">
               {availableProperties} Available
             </span>
           </div>
 
-          {/* 2. Total Owners */}
           <div
             onClick={() => setAdminSection('owners')}
-            className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer group"
+            className="p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <Users className="w-5 h-5" />
             </div>
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-              Total Owners
+              Registered Owners
             </span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{totalOwners}</div>
-            <span className="text-[11px] text-slate-500 mt-0.5 block">Registered Owners</span>
+            <div className="text-2xl font-black text-white mt-1">{totalOwners}</div>
+            <span className="text-[11px] text-emerald-300 mt-0.5 block">Verified Title Holders</span>
           </div>
 
-          {/* 4. Total Buyers */}
           <div
             onClick={() => setAdminSection('customers')}
-            className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer group"
+            className="p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <UserCheck className="w-5 h-5" />
             </div>
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-              Total Buyers
+              Registered Buyers
             </span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{totalBuyers}</div>
-            <span className="text-[11px] text-emerald-700 font-semibold mt-0.5 block">Registered Buyers</span>
+            <div className="text-2xl font-black text-white mt-1">
+              {profilesLoading && totalBuyers === 0 ? '...' : totalBuyers}
+            </div>
+            <span className="text-[11px] text-emerald-300 font-semibold mt-0.5 block">
+              Active Buyer Accounts
+            </span>
           </div>
 
-          {/* 5. Total Bookings */}
           <div
             onClick={() => setAdminSection('bookings')}
-            className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer group"
+            className="p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <Calendar className="w-5 h-5" />
             </div>
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
               Total Bookings
             </span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{totalBookings}</div>
-            <span className="text-[11px] text-amber-700 font-semibold mt-0.5 block">
+            <div className="text-2xl font-black text-white mt-1">{totalBookings}</div>
+            <span className="text-[11px] text-amber-300 font-semibold mt-0.5 block">
               {pendingBookings} Pending
             </span>
           </div>
 
-          {/* 6. Portfolio Asset Value */}
-          <div className="p-5 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-md">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center mb-3">
+          <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0c2c23] to-[#061510] border border-amber-400/35 shadow-xl">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center mb-3">
               <TrendingUp className="w-5 h-5" />
             </div>
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-200/80 block">
               Portfolio Value
             </span>
-            <div className="text-xl font-black text-amber-400 mt-1">
+            <div className="text-xl font-black text-amber-300 mt-1">
               {formatCurrency(totalPortfolioValue)}
             </div>
-            <span className="text-[11px] text-slate-400 mt-0.5 block">Managed Assets</span>
+            <span className="text-[11px] text-slate-300 mt-0.5 block">Total Listed Valuation</span>
           </div>
         </div>
 
-        {/* Charts Section: Booking Statistics & Property Breakdown */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Chart 1: Monthly Tour Bookings Trend (SVG Visual Chart) */}
-          <div className="lg:col-span-2 p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
+        {/* Charts Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
+          {/* Monthly Booking Tour Trends */}
+          <div className="lg:col-span-2 p-6 sm:p-7 rounded-3xl luxury-card">
             <div className="flex items-center justify-between mb-6">
               <div>
-                <span className="text-xs uppercase font-bold tracking-wider text-amber-600 flex items-center gap-1.5">
+                <span className="text-xs uppercase font-bold tracking-wider text-amber-400 flex items-center gap-1.5">
                   <BarChart3 className="w-4 h-4" />
-                  Performance Metrics
+                  Live Tour Velocity
                 </span>
-                <h3 className="text-lg font-bold text-slate-900 mt-0.5">
+                <h3 className="text-lg font-bold text-white mt-0.5">
                   Monthly Booking Tour Trends
                 </h3>
               </div>
-              <div className="flex items-center gap-4 text-xs font-semibold">
-                <span className="flex items-center gap-1.5 text-slate-700">
-                  <span className="w-3 h-3 rounded-md bg-slate-900" />
-                  Scheduled Tours
-                </span>
-
-              </div>
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                <span className="w-3 h-3 rounded-md bg-amber-400" />
+                Scheduled Tours
+              </span>
             </div>
 
-            {/* Rendered SVG Chart */}
-            <div className="h-64 flex items-end justify-between gap-4 pt-4 px-2 border-b border-slate-100">
-              {monthlyStats.map((item, index) => {
-                const maxVal = 50;
-                const barHeight = Math.min(100, (item.tours / maxVal) * 100);
-
-
+            <div className="h-60 flex items-end justify-between gap-4 pt-6 px-2 border-b border-emerald-900/60">
+              {monthlyStats.map((item) => {
+                const barHeight = Math.max(6, Math.min(100, (item.tours / maxMonthlyTours) * 100));
                 return (
                   <div key={item.month} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                    <div className="relative w-full flex items-end justify-center gap-1.5 h-full">
-                      {/* Tours Bar */}
+                    <div className="relative w-full flex items-end justify-center h-full">
                       <div
-                        style={{ height: `${barHeight}%` }}
-                        className="w-full max-w-[28px] rounded-t-lg bg-slate-900 group-hover:bg-amber-600 transition-all duration-300 relative"
+                        style={{ height: `${item.tours === 0 ? 4 : barHeight}%` }}
+                        className={`w-full max-w-[34px] rounded-t-xl transition-all duration-300 relative ${
+                          item.tours > 0
+                            ? 'bg-gradient-to-t from-emerald-600 via-emerald-400 to-amber-400 group-hover:brightness-110'
+                            : 'bg-emerald-950/70'
+                        }`}
                       >
-                        <span className="opacity-0 group-hover:opacity-100 absolute -top-7 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-bold py-0.5 px-1.5 rounded pointer-events-none transition-opacity">
+                        <span className="opacity-0 group-hover:opacity-100 absolute -top-7 left-1/2 -translate-x-1/2 bg-black border border-amber-400/40 text-amber-300 text-[10px] font-bold py-0.5 px-2 rounded pointer-events-none transition-opacity whitespace-nowrap">
                           {item.tours}
                         </span>
                       </div>
-
-
                     </div>
-                    <span className="text-xs font-bold text-slate-600 mt-2">{item.month}</span>
+                    <span className="text-xs font-bold text-slate-300 mt-1">{item.month}</span>
                   </div>
                 );
               })}
             </div>
 
-            <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-              <span>Showing last 6 months activity</span>
-              <span>Based on actual scheduled bookings</span>
+            <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+              <span>Last 6 calendar months</span>
+              <span>Derived from live Supabase bookings</span>
             </div>
           </div>
 
-          {/* Chart 2: Status Breakdown & Property Type Donut */}
-          <div className="p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between">
+          {/* Asset Composition & Booking Queue */}
+          <div className="p-6 sm:p-7 rounded-3xl luxury-card flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-1.5 text-xs uppercase font-bold tracking-wider text-amber-600 mb-1">
+              <div className="flex items-center gap-1.5 text-xs uppercase font-bold tracking-wider text-amber-400 mb-1">
                 <PieChart className="w-4 h-4" />
                 <span>Asset Composition</span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900">Property Categories</h3>
+              <h3 className="text-lg font-bold text-white">Property Categories</h3>
 
-              {/* Category Breakdown Progress Bars */}
-              <div className="mt-6 space-y-4">
+              <div className="mt-5 space-y-4">
                 {Object.entries(typeCounts).map(([catName, count]) => {
                   const percentage = totalProperties > 0 ? Math.round((count / totalProperties) * 100) : 0;
                   return (
                     <div key={catName}>
-                      <div className="flex items-center justify-between text-xs font-semibold mb-1">
-                        <span className="text-slate-700">{catName}</span>
-                        <span className="text-slate-500">
+                      <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                        <span className="text-slate-200">{catName}</span>
+                        <span className="text-amber-300">
                           {count} ({percentage}%)
                         </span>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="w-full h-2 rounded-full bg-[#040d0a] overflow-hidden border border-emerald-950">
                         <div
                           style={{ width: `${percentage}%` }}
                           className={`h-full rounded-full ${
                             catName === 'Villa'
-                              ? 'bg-purple-600'
+                              ? 'bg-amber-400'
                               : catName === 'Apartment'
-                              ? 'bg-sky-500'
+                              ? 'bg-emerald-400'
                               : catName === 'House'
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-600'
+                              ? 'bg-sky-400'
+                              : 'bg-purple-400'
                           }`}
                         />
                       </div>
@@ -1093,45 +1084,157 @@ export const AdminDashboard = () => {
               </div>
             </div>
 
-            {/* Booking Status Mini Badges */}
-            <div className="mt-8 pt-5 border-t border-slate-100">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-2">
+            <div className="mt-7 pt-5 border-t border-emerald-900/60">
+              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block mb-2.5">
                 Booking Queue Status
               </span>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/60">
-                  <span className="text-[10px] text-amber-700 uppercase font-bold block">Pending</span>
-                  <span className="text-base font-extrabold text-amber-900">{pendingBookings}</span>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25">
+                  <span className="text-[10px] text-amber-300 uppercase font-bold block">Pending</span>
+                  <span className="text-base font-extrabold text-white">{pendingBookings}</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/60">
-                  <span className="text-[10px] text-emerald-700 uppercase font-bold block">Approved</span>
-                  <span className="text-base font-extrabold text-emerald-900">{approvedBookings}</span>
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25">
+                  <span className="text-[10px] text-emerald-300 uppercase font-bold block">Approved</span>
+                  <span className="text-base font-extrabold text-white">{approvedBookings}</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200/60">
-                  <span className="text-[10px] text-blue-700 uppercase font-bold block">Completed</span>
-                  <span className="text-base font-extrabold text-blue-900">{completedBookings}</span>
+                <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-400/25">
+                  <span className="text-[10px] text-sky-300 uppercase font-bold block">Completed</span>
+                  <span className="text-base font-extrabold text-white">{completedBookings}</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200/60">
-                  <span className="text-[10px] text-rose-700 uppercase font-bold block">Rejected</span>
-                  <span className="text-base font-extrabold text-rose-900">{rejectedBookings}</span>
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25">
+                  <span className="text-[10px] text-rose-300 uppercase font-bold block">Rejected</span>
+                  <span className="text-base font-extrabold text-white">{rejectedBookings}</span>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Section: Recent Booking Requests Table (Required) */}
-        <div className="p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
+        {/* Recent Buyer & Owner Registrations Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
+          {/* Recent Buyer Registrations */}
+          <div className="p-6 sm:p-7 rounded-3xl luxury-card">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-lg font-bold text-white">Recent Buyer Registrations</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Verified buyer profiles from Supabase (`role = customer`).
+                </p>
+              </div>
+              <button
+                onClick={() => setAdminSection('customers')}
+                className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+              >
+                <span>View All ({totalBuyers})</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {recentBuyers.length === 0 ? (
+              <div className="py-10 text-center rounded-2xl border border-dashed border-emerald-900/70 bg-[#040d0a]">
+                <UserCheck className="w-8 h-8 text-emerald-400/60 mx-auto mb-2" />
+                <p className="text-sm font-bold text-white">No registered buyers yet</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  New buyer registrations appear here automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {recentBuyers.map((buyer) => (
+                  <div
+                    key={buyer.id}
+                    className="p-3.5 rounded-2xl bg-[#040d0a] border border-emerald-900/60 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center font-bold text-sm shrink-0">
+                        {(buyer.name || buyer.email || 'B').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {buyer.name || buyer.email?.split('@')[0] || 'Buyer'}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate font-mono">{buyer.email}</p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                        Buyer
+                      </span>
+                      <p className="text-[10px] text-slate-400 mt-1">{formatDate(buyer.created_at)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Owner Registrations */}
+          <div className="p-6 sm:p-7 rounded-3xl luxury-card">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="text-lg font-bold text-white">Recent Owner Registrations</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Verified property owners registered in Supabase.
+                </p>
+              </div>
+              <button
+                onClick={() => setAdminSection('owners')}
+                className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+              >
+                <span>View All ({totalOwners})</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {recentOwners.length === 0 ? (
+              <div className="py-10 text-center rounded-2xl border border-dashed border-emerald-900/70 bg-[#040d0a]">
+                <Users className="w-8 h-8 text-amber-400/60 mx-auto mb-2" />
+                <p className="text-sm font-bold text-white">No registered owners yet</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Owner accounts created or linked by Admin appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {recentOwners.map((owner) => (
+                  <div
+                    key={owner.id}
+                    className="p-3.5 rounded-2xl bg-[#040d0a] border border-emerald-900/60 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 flex items-center justify-center font-bold text-sm shrink-0">
+                        {(owner.name || 'O').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">{owner.name}</p>
+                        <p className="text-[11px] text-slate-400 truncate font-mono">{owner.email}</p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                        Owner
+                      </span>
+                      <p className="text-[10px] text-slate-400 mt-1">{formatDate(owner.created_at)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Recent Booking Activity */}
+        <div className="p-6 sm:p-7 rounded-3xl luxury-card">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Recent Booking Requests</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Manage upcoming buyer walkthrough requests and approve or reject with one click.
+              <h3 className="text-lg font-bold text-white">Recent Booking Activity</h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Review incoming buyer walkthrough requests and approve or reject instantly.
               </p>
             </div>
             <button
               onClick={() => setAdminSection('bookings')}
-              className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
+              className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
             >
               <span>View All Bookings ({bookings.length})</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -1140,86 +1243,88 @@ export const AdminDashboard = () => {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+              <thead className="bg-[#040d0a] text-amber-400 uppercase text-[10px] font-bold border-b border-emerald-900/60">
                 <tr>
                   <th className="px-4 py-3">Property</th>
                   <th className="px-4 py-3">Buyer</th>
-                  <th className="px-4 py-3">Date & Slot</th>
+                  <th className="px-4 py-3">Date &amp; Slot</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Instant Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-emerald-950/70">
                 {recentBookings.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-10 text-center">
-                      <Calendar className="w-9 h-9 text-slate-400 mx-auto mb-3" />
-                      <p className="text-sm font-bold text-slate-700">No Bookings Available Yet</p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        Buyer bookings will appear here once received.
+                      <Calendar className="w-9 h-9 text-amber-400/50 mx-auto mb-3" />
+                      <p className="text-sm font-bold text-white">No Bookings Available Yet</p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Buyer bookings will appear here once submitted.
                       </p>
                     </td>
                   </tr>
-                ) : recentBookings.map((b) => {
-                  const prop = properties.find((p) => p.id === b.property_id);
-                  return (
-                    <tr key={b.id} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-3.5 font-bold text-slate-900 max-w-xs truncate">
-                        {prop ? prop.name : `Property #${b.property_id}`}
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-700">
-                        <div className="font-semibold">{b.customer_name}</div>
-                        <div className="text-[11px] text-slate-400">{b.customer_email}</div>
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
-                        <div className="font-semibold">{formatDate(b.visit_date)}</div>
-                        <div className="text-[11px] text-slate-400">{b.time_slot || b.visit_time}</div>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <StatusBadge status={b.status} />
-                      </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                        {b.status === 'Pending' ? (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => updateBookingStatus(b.id, 'Approved', b.agent_id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => updateBookingStatus(b.id, 'Rejected', b.agent_id)}
-                              className="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-[11px] cursor-pointer"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            Ref: {b.id.toUpperCase()}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                ) : (
+                  recentBookings.map((b) => {
+                    const prop = properties.find((p) => p.id === b.property_id);
+                    return (
+                      <tr key={b.id} className="hover:bg-emerald-950/35">
+                        <td className="px-4 py-3.5 font-bold text-white max-w-xs truncate">
+                          {prop ? prop.name : `Property #${b.property_id}`}
+                        </td>
+                        <td className="px-4 py-3.5 text-slate-300">
+                          <div className="font-semibold text-white">{b.customer_name}</div>
+                          <div className="text-[11px] text-slate-400">{b.customer_email}</div>
+                        </td>
+                        <td className="px-4 py-3.5 text-slate-300 whitespace-nowrap">
+                          <div className="font-semibold text-emerald-300">{formatDate(b.visit_date)}</div>
+                          <div className="text-[11px] text-slate-400">{b.time_slot || b.visit_time}</div>
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <StatusBadge status={b.status} />
+                        </td>
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                          {b.status === 'Pending' ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => updateBookingStatus(b.id, 'Approved')}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => updateBookingStatus(b.id, 'Rejected')}
+                                className="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-rose-300 font-bold text-[11px] cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              Ref: {b.id.toUpperCase()}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         </div>
 
-        {/* Section: Recent Property Listings (Required) */}
-        <div className="p-6 sm:p-7 rounded-3xl bg-white border border-slate-200/80 shadow-xs">
+        {/* Recent Property Listings */}
+        <div className="p-6 sm:p-7 rounded-3xl luxury-card">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Recent Property Listings</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Newest residential and commercial additions to the active database.
+              <h3 className="text-lg font-bold text-white">Recent Property Listings</h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Newest residential and commercial estates in the database.
               </p>
             </div>
             <button
               onClick={() => setAdminSection('properties')}
-              className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
+              className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
             >
               <span>Manage All Properties</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -1228,55 +1333,52 @@ export const AdminDashboard = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {recentListings.length === 0 ? (
-              <div className="col-span-full py-10 text-center rounded-2xl border border-dashed border-slate-300 bg-slate-50">
-                <Building className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                <h4 className="text-sm font-bold text-slate-700">No Properties Available</h4>
-                <p className="text-xs text-slate-500 mt-1">
+              <div className="col-span-full py-10 text-center rounded-2xl border border-dashed border-emerald-900/70 bg-[#040d0a]">
+                <Building className="w-10 h-10 text-amber-400/50 mx-auto mb-3" />
+                <h4 className="text-sm font-bold text-white">No Properties Available</h4>
+                <p className="text-xs text-slate-400 mt-1">
                   Property listings will appear here once added to the database.
                 </p>
               </div>
-            ) : recentListings.map((prop) => (
-              <div
-                key={prop.id}
-                onClick={() => setSelectedProperty(prop)}
-                className="group p-3 rounded-2xl border border-slate-200/80 hover:border-amber-400/80 bg-slate-50/50 hover:bg-white transition-all cursor-pointer shadow-xs"
-              >
-                <div className="aspect-[16/10] rounded-xl overflow-hidden mb-3 relative">
-                  {prop.image ? (
-                    <img
-                      src={prop.image}
-                      alt={prop.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400">
-                      <Building className="w-10 h-10" />
+            ) : (
+              recentListings.map((prop) => (
+                <div
+                  key={prop.id}
+                  onClick={() => setSelectedProperty(prop)}
+                  className="group p-3 rounded-2xl border border-emerald-900/60 hover:border-amber-400/50 bg-[#040d0a] transition-all cursor-pointer"
+                >
+                  <div className="aspect-[16/10] rounded-xl overflow-hidden mb-3 relative">
+                    {prop.image ? (
+                      <img
+                        src={prop.image}
+                        alt={prop.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-[#081b15] text-slate-500">
+                        <Building className="w-10 h-10" />
+                      </div>
+                    )}
+                    <div className="absolute top-2 left-2">
+                      <TypeBadge type={prop.type} className="bg-black/75 text-white border-white/20 text-[10px]" />
                     </div>
-                  )}
-                  <div className="absolute top-2 left-2">
-                    <TypeBadge type={prop.type} className="bg-white/95 text-[10px]" />
+                  </div>
+                  <h4 className="text-xs font-bold text-white group-hover:text-amber-300 truncate">
+                    {prop.name}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">{prop.location}</p>
+                  <div className="mt-2 pt-2 border-t border-emerald-950 flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-300">
+                      {formatCurrency(prop.price)}
+                    </span>
+                    <StatusBadge status={prop.availability} className="text-[10px] px-1.5 py-0.5" />
                   </div>
                 </div>
-                <h4 className="text-xs font-bold text-slate-900 group-hover:text-amber-700 truncate">
-                  {prop.name}
-                </h4>
-                <p className="text-[11px] text-slate-500 truncate mt-0.5">{prop.location}</p>
-                <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-slate-900">
-                    {formatCurrency(prop.price)}
-                  </span>
-                  <StatusBadge status={prop.availability} className="text-[10px] px-1.5 py-0.2" />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
     </div>
   );
 };
-
-
-
-
-

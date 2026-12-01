@@ -87,12 +87,12 @@ export const SupabaseSettingsModal = () => {
     }
   };
 
-  const sqlSample = `-- Tables created:
--- 1. properties (id, name, location, price, type, bedrooms, bathrooms, area_sqft, availability, owner_id, agent_id, image, description)
+  const sqlSample = `-- Core Platform Schema:
+-- 1. properties (id, name, location, address, latitude, longitude, price, type, bedrooms, bathrooms, area_sqft, availability, owner_id, image, description)
 -- 2. owners (id, name, email, phone, address, notes)
--- 3. agents (id, name, email, phone, photo, experience, specialty, rating, deals_closed)
--- 4. customers (id, name, email, phone, address, interested_property_id, registration_date)
--- 5. bookings (id, property_id, customer_name, customer_email, customer_phone, visit_date, visit_time, status, agent_id)
+-- 3. profiles (id, name, email, role: 'admin' | 'owner' | 'customer', owner_id, phone, address, budget_range)
+-- 4. customers (id, user_id, name, email, phone, address, interested_property_id, registration_date)
+-- 5. bookings (id, user_id, property_id, customer_name, customer_email, customer_phone, visit_date, time_slot, status, notes)
 -- 6. storage.buckets ('property-images')`;
 
   const copySqlSummary = () => {

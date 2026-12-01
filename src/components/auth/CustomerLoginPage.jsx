@@ -19,7 +19,7 @@ import {
 export const CustomerLoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { setCurrentUser, addToast } = useApp();
+  const { setCurrentUser, addToast, refreshData } = useApp();
 
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
   const [showPassword, setShowPassword] = useState(false);
@@ -102,6 +102,7 @@ export const CustomerLoginPage = () => {
       });
 
       if (registeredUser.requiresEmailConfirmation) {
+        await refreshData();
         addToast({
           type: 'success',
           title: 'Verify Your Email',
@@ -113,6 +114,7 @@ export const CustomerLoginPage = () => {
       }
 
       setCurrentUser(registeredUser);
+      await refreshData();
 
       addToast({
         type: 'success',
@@ -129,7 +131,7 @@ export const CustomerLoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-[#040c09] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
       <div className="absolute inset-0 pointer-events-none">
         <img
           src="https://images.unsplash.com/photo-1613977257363-707ba9348227?auto=format&fit=crop&w=2000&q=80"

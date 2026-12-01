@@ -1,8 +1,7 @@
-﻿import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+﻿import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { dataService } from '../services/dataService';
 import { authService } from '../services/authService';
-import { getSupabaseConfig } from '../services/supabaseClient';
 
 const AppContext = createContext();
 
@@ -11,8 +10,8 @@ export const AppProvider = ({ children }) => {
   const navigate = useNavigate();
 
   // Navigation / View State
-  const [activeTab, _setActiveTab] = useState('home'); // 'home', 'properties', 'owners', 'agents', 'customers', 'bookings', 'admin'
-  const [adminSection, setAdminSection] = useState('overview'); // 'overview', 'properties', 'owners', 'agents', 'customers', 'bookings'
+  const [activeTab, _setActiveTab] = useState('home'); // 'home', 'properties', 'owners', 'customers', 'bookings', 'admin'
+  const [adminSection, setAdminSection] = useState('overview'); // 'overview', 'properties', 'owners', 'customers', 'bookings', 'payments', 'settings'
 
   // Keep activeTab synchronized with current URL path
   useEffect(() => {
@@ -20,7 +19,6 @@ export const AppProvider = ({ children }) => {
     if (path === '/') _setActiveTab('home');
     else if (path.startsWith('/properties')) _setActiveTab('properties');
     else if (path.startsWith('/owners')) _setActiveTab('owners');
-    else if (path.startsWith('/agents')) _setActiveTab('agents');
     else if (path.startsWith('/customers')) _setActiveTab('customers');
     else if (path.startsWith('/bookings')) _setActiveTab('bookings');
     else if (path.startsWith('/admin')) _setActiveTab('admin');
@@ -31,7 +29,6 @@ export const AppProvider = ({ children }) => {
     if (tab === 'home') navigate('/');
     else if (tab === 'properties') navigate('/properties');
     else if (tab === 'owners') navigate('/owners');
-    else if (tab === 'agents') navigate('/agents');
     else if (tab === 'customers') navigate('/customers');
     else if (tab === 'bookings') navigate('/bookings');
     else if (tab === 'admin') navigate('/admin');
@@ -79,9 +76,17 @@ export const AppProvider = ({ children }) => {
   // Data Collections
   const [properties, setProperties] = useState([]);
   const [owners, setOwners] = useState([]);
-  const [agents, setAgents] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [buyerProfiles, setBuyerProfiles] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [platformStats, setPlatformStats] = useState({
+    totalProperties: 0,
+    registeredOwners: 0,
+    registeredBuyers: null,
+    buyerCountAvailable: false,
+    loading: true,
+    error: null,
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   // Modal / Interaction State
@@ -115,29 +120,63 @@ export const AppProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Fetch collections strictly according to authenticated role (avoids 403 Forbidden & 404 agent queries)
+  // Fetch collections strictly according to authenticated role (Admin, Owner, Buyer)
   const refreshData = useCallback(async () => {
     if (isAuthLoading) return;
     setIsLoading(true);
+    setPlatformStats((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const role = currentUser?.role || null;
       const isAdmin = role === 'admin';
       const isAuthenticated = Boolean(currentUser?.id);
 
-      const [propsData, ownersData, custsData, booksData] = await Promise.all([
-        dataService.getProperties(),
-        isAdmin ? dataService.getOwners() : dataService.getPublicOwners(),
-        isAdmin ? dataService.getCustomers() : Promise.resolve([]),
-        isAuthenticated ? dataService.getBookings() : Promise.resolve([]),
-      ]);
+      const [propsData, ownersData, custsData, buyerProfilesData, booksData, publicStatsData] =
+        await Promise.all([
+          dataService.getProperties(),
+          isAdmin ? dataService.getOwners() : dataService.getPublicOwners(),
+          isAdmin ? dataService.getCustomers() : Promise.resolve([]),
+          isAdmin ? dataService.getBuyerProfiles() : Promise.resolve([]),
+          isAuthenticated ? dataService.getBookings() : Promise.resolve([]),
+          dataService.getPublicPlatformStats().catch(() => null),
+        ]);
 
-      setProperties(propsData || []);
-      setOwners(ownersData || []);
-      setAgents([]);
+      const safeProps = propsData || [];
+      const safeOwners = ownersData || [];
+      const safeBuyerProfiles = buyerProfilesData || [];
+
+      setProperties(safeProps);
+      setOwners(safeOwners);
       setCustomers(custsData || []);
+      setBuyerProfiles(safeBuyerProfiles);
       setBookings(booksData || []);
+
+      const resolvedBuyersCount = isAdmin
+        ? safeBuyerProfiles.length
+        : typeof publicStatsData?.registered_buyers === 'number'
+        ? publicStatsData.registered_buyers
+        : null;
+
+      setPlatformStats({
+        totalProperties:
+          typeof publicStatsData?.total_properties === 'number'
+            ? publicStatsData.total_properties
+            : safeProps.length,
+        registeredOwners:
+          typeof publicStatsData?.registered_owners === 'number'
+            ? publicStatsData.registered_owners
+            : safeOwners.length,
+        registeredBuyers: resolvedBuyersCount,
+        buyerCountAvailable: resolvedBuyersCount !== null,
+        loading: false,
+        error: null,
+      });
     } catch (err) {
       console.error('Error loading real estate data:', err);
+      setPlatformStats((prev) => ({
+        ...prev,
+        loading: false,
+        error: err?.message || 'Could not load statistics.',
+      }));
       addToast({
         type: 'error',
         title: 'Error Loading Data',
@@ -368,54 +407,6 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Agents CRUD
-  const addAgent = async (data) => {
-    try {
-      const created = await dataService.addAgent(data);
-      await refreshData();
-      addToast({
-        type: 'success',
-        title: 'Agent Added',
-        message: `${data.name} was added to the agent directory.`,
-      });
-      return created;
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to add agent.' });
-      throw err;
-    }
-  };
-
-  const updateAgent = async (id, data) => {
-    try {
-      const updated = await dataService.updateAgent(id, data);
-      await refreshData();
-      addToast({
-        type: 'success',
-        title: 'Agent Updated',
-        message: 'Agent profile updated.',
-      });
-      return updated;
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to update agent.' });
-      throw err;
-    }
-  };
-
-  const deleteAgent = async (id) => {
-    try {
-      await dataService.deleteAgent(id);
-      await refreshData();
-      addToast({
-        type: 'info',
-        title: 'Agent Removed',
-        message: 'Agent profile removed from LuxeEstate.',
-      });
-    } catch (err) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to delete agent.' });
-      throw err;
-    }
-  };
-
   // Customers CRUD
   const addCustomer = async (data) => {
     try {
@@ -491,12 +482,9 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const updateBookingStatus = async (id, status, agentId = null) => {
+  const updateBookingStatus = async (id, status) => {
     try {
-      const updatePayload = { status };
-      if (agentId) updatePayload.agent_id = agentId;
-
-      const updated = await dataService.updateBooking(id, updatePayload);
+      const updated = await dataService.updateBooking(id, { status });
       await refreshData();
       addToast({
         type: 'success',
@@ -550,9 +538,10 @@ export const AppProvider = ({ children }) => {
         logout,
         properties,
         owners,
-        agents,
         customers,
+        buyerProfiles,
         bookings,
+        platformStats,
         isLoading,
         refreshData,
         // Modals
@@ -580,9 +569,6 @@ export const AppProvider = ({ children }) => {
         addOwner,
         updateOwner,
         deleteOwner,
-        addAgent,
-        updateAgent,
-        deleteAgent,
         addCustomer,
         updateCustomer,
         deleteCustomer,

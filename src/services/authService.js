@@ -40,10 +40,10 @@ export const authService = {
 
   /**
    * Secure Sign In with Database Role Verification
-   * Fetches role exclusively from public.profiles â€” never trusts user_metadata.role.
+   * Fetches role exclusively from public.profiles — never trusts user_metadata.role.
    * @param {string} email
    * @param {string} password
-   * @param {'admin'|'agent'|'customer'} requiredRole
+   * @param {'admin'|'owner'|'customer'} requiredRole
    */
   async signIn(email, password, requiredRole) {
     const cleanEmail = email.trim().toLowerCase();
@@ -78,9 +78,9 @@ export const authService = {
 
       const user = authData.user;
 
-      // â”€â”€ Step 2: Fetch role from profiles table (with retries) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-      // IMPORTANT: We NEVER read role from user_metadata â€” it is set to 'customer'
-      // for all signups and cannot be trusted for admin/agent detection.
+      // ── Step 2: Fetch role from profiles table (with retries) ────────────
+      // IMPORTANT: We NEVER read role from user_metadata — it is set to 'customer'
+      // for all signups and cannot be trusted for admin/owner detection.
       const { profile, error: profileErr } = await this._fetchProfile(supabase, user.id);
 
       if (profileErr) {
@@ -137,7 +137,6 @@ export const authService = {
         title: profile.title || '',
         address: profile.address || '',
         budget_range: profile.budget_range || '$1M - $3M',
-        agent_id: profile.agent_id || null,
         customer_id: profile.customer_id || null,
         owner_id: profile.owner_id || null,
       };
@@ -334,7 +333,6 @@ export const authService = {
         title: profile.title || '',
         address: profile.address || '',
         budget_range: profile.budget_range || '$1M - $3M',
-        agent_id: profile.agent_id || null,
         customer_id: profile.customer_id || null,
         owner_id: profile.owner_id || null,
       };

@@ -87,28 +87,6 @@ const deleteRow = async (table, id) => {
   return true;
 };
 
-// Public views are used only when direct table access is denied.
-const fetchWithPublicView = async (table, publicView) => {
-  const supabase = requireSupabase();
-
-  const result = await supabase
-    .from(table)
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (!result.error) {
-    return result.data ?? [];
-  }
-
-  const publicResult = await supabase
-    .from(publicView)
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  checkError(publicResult.error);
-  return publicResult.data ?? [];
-};
-
 export const dataService = {
   isSupabaseActive() {
     return Boolean(getSupabaseClient());
@@ -392,34 +370,44 @@ export const dataService = {
     }
   },
 
-  // ===================== AGENTS (REMOVED) =====================
+  // ===================== PUBLIC PLATFORM STATS =====================
 
-  async getAgents() {
-    // Agent portal and agent management have been removed; avoid querying agents/public_agents
-    return [];
-  },
+  async getPublicPlatformStats() {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase.rpc('get_public_platform_stats');
 
-  async addAgent(agentData) {
-    const newAgent = {
-      ...agentData,
-      id: agentData.id || generateId('agt'),
-      rating: agentData.rating === '' || agentData.rating == null ? null : Number(agentData.rating),
-      deals_closed: agentData.deals_closed === '' || agentData.deals_closed == null ? null : Number(agentData.deals_closed),
-      created_at: new Date().toISOString(),
+    if (error) {
+      // Allow graceful fallback if the optional public stats RPC has not been applied yet
+      if (
+        error.code === 'PGRST202' ||
+        error.code === '42883' ||
+        error.message?.toLowerCase().includes('could not find the function')
+      ) {
+        return null;
+      }
+      checkError(error);
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== 'object') return null;
+
+    return {
+      total_properties:
+        row.total_properties !== null && row.total_properties !== undefined
+          ? Number(row.total_properties)
+          : null,
+      registered_owners:
+        row.registered_owners !== null && row.registered_owners !== undefined
+          ? Number(row.registered_owners)
+          : null,
+      registered_buyers:
+        row.registered_buyers !== null && row.registered_buyers !== undefined
+          ? Number(row.registered_buyers)
+          : null,
     };
-
-    return insertRow('agents', newAgent);
   },
 
-  async updateAgent(id, agentData) {
-    return updateRow('agents', id, agentData);
-  },
-
-  async deleteAgent(id) {
-    return deleteRow('agents', id);
-  },
-
-  // ===================== CUSTOMERS =====================
+  // ===================== CUSTOMERS & BUYER PROFILES =====================
 
   async getBuyerProfiles() {
     const supabase = requireSupabase();
@@ -542,7 +530,6 @@ export const dataService = {
       customer_phone: customerPhone,
       visit_date: visitDate,
       time_slot: timeSlot,
-      agent_id: bookingData.agent_id || null,
       status: 'Pending',
       notes: bookingData.notes ? String(bookingData.notes).trim() : null,
       created_at: new Date().toISOString(),

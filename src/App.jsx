@@ -13,7 +13,6 @@ import { BookingModal } from './components/bookings/BookingModal';
 import { HomePage } from './components/home/HomePage';
 import { PropertiesPage } from './components/properties/PropertiesPage';
 import { OwnersPage } from './components/owners/OwnersPage';
-import { AgentsPage } from './components/agents/AgentsPage';
 import { CustomersPage } from './components/customers/CustomersPage';
 import { BookingsPage } from './components/bookings/BookingsPage';
 
@@ -81,7 +80,6 @@ const AppRoutes = () => {
           <Route path="/" element={<HomePage />} />
           <Route path="/properties" element={<PropertiesPage />} />
           <Route path="/owners" element={<OwnersPage />} />
-          <Route path="/agents" element={<AgentsPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/bookings" element={<BookingsPage />} />
 
