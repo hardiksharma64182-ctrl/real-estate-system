@@ -16,7 +16,6 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost:5173',
 ];
 const LOCAL_DEV_ORIGINS = [
-  'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:4173',
   'http://127.0.0.1:4173',
@@ -87,7 +86,8 @@ function buildHeaders(req: Request, isHosted: boolean): { headers: Record<string
     'Cache-Control': 'no-store, no-cache, must-revalidate',
     Pragma: 'no-cache',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers':
+      'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
   };
 
   if (origin && originAllowed) {
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
   if (!originAllowed) {
     return jsonResponse({ error: 'Origin not allowed.' }, 403, headers);
   }
-  if (req.method === 'OPTIONS') return new Response('ok', { headers });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
   if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
     return jsonResponse({ error: 'Content-Type must be application/json.' }, 415, headers);
