@@ -12,12 +12,14 @@ import {
   Home,
   LogOut,
   Sparkles,
+  ShoppingBag,
 } from 'lucide-react';
 
 export const AdminSidebar = ({ activeSection, onSelectSection }) => {
-  const { currentUser, logout, setActiveTab, setSupabaseModalOpen, bookings } = useApp();
+  const { currentUser, logout, setActiveTab, setSupabaseModalOpen, bookings, purchaseRequests = [] } = useApp();
 
   const pendingCount = bookings.filter((b) => b.status === 'Pending').length;
+  const pendingPurchaseCount = purchaseRequests.filter((r) => r.status === 'Pending').length;
 
   const menuItems = [
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
@@ -25,6 +27,7 @@ export const AdminSidebar = ({ activeSection, onSelectSection }) => {
     { id: 'owners', label: 'Owners Management', icon: Users },
     { id: 'customers', label: 'Buyers & CRM', icon: UserCheck },
     { id: 'bookings', label: 'Tour Bookings', icon: Calendar, badge: pendingCount > 0 ? pendingCount : null },
+    { id: 'purchases', label: 'Purchase Management', icon: ShoppingBag, badge: pendingPurchaseCount > 0 ? pendingPurchaseCount : null },
     { id: 'payments', label: 'Payments & Reports', icon: CreditCard },
     { id: 'settings', label: 'Users & Settings', icon: Settings },
   ];

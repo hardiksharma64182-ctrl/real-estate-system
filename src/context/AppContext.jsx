@@ -79,6 +79,10 @@ export const AppProvider = ({ children }) => {
   const [customers, setCustomers] = useState([]);
   const [buyerProfiles, setBuyerProfiles] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [purchaseRequests, setPurchaseRequests] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [platformStats, setPlatformStats] = useState({
     totalProperties: 0,
     registeredOwners: 0,
@@ -92,6 +96,7 @@ export const AppProvider = ({ children }) => {
   // Modal / Interaction State
   const [selectedProperty, setSelectedProperty] = useState(null); // For Details Modal
   const [bookingProperty, setBookingProperty] = useState(null); // For Booking Tour Modal
+  const [purchaseProperty, setPurchaseProperty] = useState(null); // For Buy Now Modal
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
   const [myBookingsModalOpen, setMyBookingsModalOpen] = useState(false);
@@ -130,15 +135,30 @@ export const AppProvider = ({ children }) => {
       const isAdmin = role === 'admin';
       const isAuthenticated = Boolean(currentUser?.id);
 
-      const [propsData, ownersData, custsData, buyerProfilesData, booksData, publicStatsData] =
-        await Promise.all([
-          dataService.getProperties(),
-          isAdmin ? dataService.getOwners() : dataService.getPublicOwners(),
-          isAdmin ? dataService.getCustomers() : Promise.resolve([]),
-          isAdmin ? dataService.getBuyerProfiles() : Promise.resolve([]),
-          isAuthenticated ? dataService.getBookings() : Promise.resolve([]),
-          dataService.getPublicPlatformStats().catch(() => null),
-        ]);
+      const canReadPayments = isAdmin || role === 'customer';
+      const [
+        propsData,
+        ownersData,
+        custsData,
+        buyerProfilesData,
+        booksData,
+        publicStatsData,
+        purchaseReqsData,
+        purchasesData,
+        paymentsData,
+        notificationsData,
+      ] = await Promise.all([
+        dataService.getProperties(),
+        isAdmin ? dataService.getOwners() : dataService.getPublicOwners(),
+        isAdmin ? dataService.getCustomers() : Promise.resolve([]),
+        isAdmin ? dataService.getBuyerProfiles() : Promise.resolve([]),
+        isAuthenticated ? dataService.getBookings() : Promise.resolve([]),
+        dataService.getPublicPlatformStats().catch(() => null),
+        isAuthenticated ? dataService.getPurchaseRequests().catch(() => []) : Promise.resolve([]),
+        isAuthenticated ? dataService.getPurchases().catch(() => []) : Promise.resolve([]),
+        canReadPayments ? dataService.getPayments().catch(() => []) : Promise.resolve([]),
+        isAuthenticated ? dataService.getNotifications().catch(() => []) : Promise.resolve([]),
+      ]);
 
       const safeProps = propsData || [];
       const safeOwners = ownersData || [];
@@ -149,6 +169,10 @@ export const AppProvider = ({ children }) => {
       setCustomers(custsData || []);
       setBuyerProfiles(safeBuyerProfiles);
       setBookings(booksData || []);
+      setPurchaseRequests(purchaseReqsData || []);
+      setPurchases(purchasesData || []);
+      setPayments(paymentsData || []);
+      setNotifications(notificationsData || []);
 
       const resolvedBuyersCount = isAdmin
         ? safeBuyerProfiles.length
@@ -513,6 +537,153 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Purchases & Notifications
+  const submitPurchaseRequest = async (payload) => {
+    try {
+      const created = await dataService.submitPurchaseRequest({
+        ...payload,
+        user: currentUser,
+      });
+      await refreshData();
+      addToast({
+        type: 'success',
+        title: 'Purchase Request Submitted',
+        message: `Your purchase request for "${payload.property?.name}" is pending review.`,
+      });
+      return created;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Purchase Request Failed',
+        message: formatSupabaseErrorMessage(err, 'Could not submit purchase request.'),
+      });
+      throw err;
+    }
+  };
+
+  const reviewPurchaseRequest = async (requestId, status, decisionNotes = '') => {
+    try {
+      const updated = await dataService.reviewPurchaseRequest(requestId, status, decisionNotes);
+      await refreshData();
+      addToast({
+        type: status === 'Approved' ? 'success' : 'info',
+        title: `Request ${status}`,
+        message: `Purchase request has been ${status.toLowerCase()}.`,
+      });
+      return updated;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Review Action Failed',
+        message: formatSupabaseErrorMessage(err, 'Could not update purchase request.'),
+      });
+      throw err;
+    }
+  };
+
+  const cancelPurchaseRequest = async (requestId) => {
+    try {
+      const updated = await dataService.cancelPurchaseRequest(requestId);
+      await refreshData();
+      addToast({
+        type: 'info',
+        title: 'Request Cancelled',
+        message: 'Your pending purchase request has been cancelled.',
+      });
+      return updated;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: formatSupabaseErrorMessage(err, 'Could not cancel purchase request.'),
+      });
+      throw err;
+    }
+  };
+
+  const markNotificationRead = async (id) => {
+    try {
+      await dataService.markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    } catch (err) {
+      console.warn('Could not mark notification read:', err);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    if (!currentUser?.id) return;
+    try {
+      await dataService.markAllNotificationsRead(currentUser.id);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    } catch (err) {
+      console.warn('Could not mark notifications read:', err);
+    }
+  };
+
+  const refundPayment = async ({ paymentId, reason }) => {
+    try {
+      const res = await dataService.refundRazorpayPayment({ paymentId, reason });
+      await refreshData();
+      addToast({
+        type: 'success',
+        title: 'Refund Initiated',
+        message: `Refund ${res?.refundId || ''} recorded (${res?.status || 'Refunded'}).`,
+      });
+      return res;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Refund Failed',
+        message: err?.message || 'Could not process Razorpay refund.',
+      });
+      throw err;
+    }
+  };
+
+  const recordVerifiedSettlement = async (payload) => {
+    try {
+      const res = await dataService.recordVerifiedSettlement(payload);
+      await refreshData();
+      addToast({
+        type: 'success',
+        title: 'Settlement Verified',
+        message: `Settlement reference ${res?.settlementReference || ''} verified.`,
+      });
+      return res;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Settlement Verification Failed',
+        message: formatSupabaseErrorMessage(err, 'Could not verify settlement evidence.'),
+      });
+      throw err;
+    }
+  };
+
+  const finalizePropertySale = async ({ purchaseId, closingNotes = '' }) => {
+    try {
+      const res = await dataService.finalizePropertySale({ purchaseId, closingNotes });
+      await refreshData();
+      addToast({
+        type: 'success',
+        title: 'Sale Finalized',
+        message: 'Ownership transfer approved and property marked Sold.',
+      });
+      return res;
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Finalization Blocked',
+        message: formatSupabaseErrorMessage(err, 'Could not finalize property sale.'),
+      });
+      throw err;
+    }
+  };
+
+  const unreadNotificationsCount = notifications.filter(
+    (n) => !n.is_read && (!currentUser?.id || n.user_id === currentUser.id)
+  ).length;
+
   const resetAllData = async () => {
     addToast({
       type: 'warning',
@@ -541,6 +712,11 @@ export const AppProvider = ({ children }) => {
         customers,
         buyerProfiles,
         bookings,
+        purchaseRequests,
+        purchases,
+        payments,
+        notifications,
+        unreadNotificationsCount,
         platformStats,
         isLoading,
         refreshData,
@@ -549,6 +725,8 @@ export const AppProvider = ({ children }) => {
         setSelectedProperty,
         bookingProperty,
         setBookingProperty,
+        purchaseProperty,
+        setPurchaseProperty,
         authModalOpen,
         setAuthModalOpen,
         supabaseModalOpen,
@@ -575,6 +753,14 @@ export const AppProvider = ({ children }) => {
         addBooking,
         updateBookingStatus,
         deleteBooking,
+        submitPurchaseRequest,
+        reviewPurchaseRequest,
+        cancelPurchaseRequest,
+        markNotificationRead,
+        markAllNotificationsRead,
+        refundPayment,
+        recordVerifiedSettlement,
+        finalizePropertySale,
         resetAllData,
       }}
     >

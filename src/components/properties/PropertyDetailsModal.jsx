@@ -23,9 +23,10 @@ import {
   ImageOff,
   Loader2,
   Images,
+  ShoppingBag,
 } from 'lucide-react';
 
-const PropertyDetailsContent = ({ property, owners, currentUser, onClose, onBookTour, onEdit, onDelete }) => {
+const PropertyDetailsContent = ({ property, owners, currentUser, onClose, onBookTour, onBuyNow, onEdit, onDelete }) => {
   const images = getPropertyImages(property);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadingMap, setLoadingMap] = useState({});
@@ -391,15 +392,25 @@ const PropertyDetailsContent = ({ property, owners, currentUser, onClose, onBook
             type="button"
             onClick={onBookTour}
             disabled={property.availability === 'Sold'}
-            className={`flex-1 sm:flex-initial px-6 py-2.5 text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer ${
+            className={`flex-1 sm:flex-initial px-5 py-2.5 text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer ${
               property.availability === 'Sold'
                 ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                : 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950'
+                : 'bg-[#0a231c] border border-emerald-700/70 hover:border-amber-400/50 text-emerald-200'
             }`}
           >
             <Calendar className="w-4 h-4" />
-            <span>Schedule Private Tour</span>
+            <span>Schedule Tour</span>
           </button>
+          {currentUser?.role === 'customer' && property.availability === 'Available' && onBuyNow && (
+            <button
+              type="button"
+              onClick={onBuyNow}
+              className="flex-1 sm:flex-initial px-6 py-2.5 text-sm font-extrabold rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Buy Now</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -411,6 +422,7 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
     selectedProperty,
     setSelectedProperty,
     setBookingProperty,
+    setPurchaseProperty,
     owners,
     currentUser,
   } = useApp();
@@ -423,6 +435,11 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
     setSelectedProperty(null);
     setBookingProperty(target);
   };
+  const handleBuyNow = () => {
+    const target = selectedProperty;
+    setSelectedProperty(null);
+    setPurchaseProperty(target);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
@@ -433,6 +450,7 @@ export const PropertyDetailsModal = ({ onEdit, onDelete }) => {
         currentUser={currentUser}
         onClose={handleClose}
         onBookTour={handleBookTour}
+        onBuyNow={handleBuyNow}
         onEdit={onEdit}
         onDelete={onDelete}
       />

@@ -28,6 +28,11 @@ import {
   CalendarPlus,
   Save,
   Loader2,
+  ShoppingBag,
+  Bell,
+  CheckCheck,
+  CreditCard,
+  XCircle,
 } from 'lucide-react';
 
 export const CustomerDashboard = () => {
@@ -37,13 +42,25 @@ export const CustomerDashboard = () => {
     logout,
     properties = [],
     bookings = [],
+    purchaseRequests = [],
+    purchases = [],
+    payments = [],
+    notifications = [],
+    unreadNotificationsCount = 0,
     deleteBooking,
+    cancelPurchaseRequest,
+    markNotificationRead,
+    markAllNotificationsRead,
     setSelectedProperty,
     setBookingProperty,
+    setPurchaseProperty,
     addToast,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState('browse'); // 'browse' | 'bookings' | 'favorites' | 'profile'
+  const [activeTab, setActiveTab] = useState('browse'); // 'browse' | 'purchases' | 'bookings' | 'favorites' | 'profile'
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [purchaseFilter, setPurchaseFilter] = useState('All');
+  const [cancellingReqId, setCancellingReqId] = useState(null);
 
   // Browse & Search filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,6 +189,109 @@ export const CustomerDashboard = () => {
     [myBookings]
   );
 
+  // Strictly filter Buyer's own notifications
+  const myNotifications = useMemo(() => {
+    const uid = currentUser?.id;
+    return notifications.filter((n) => !uid || n.user_id === uid);
+  }, [notifications, currentUser]);
+
+  // Unified My Purchases items strictly belonging to the logged-in buyer
+  const myPurchasesList = useMemo(() => {
+    const uid = currentUser?.id;
+    const email = currentUser?.email?.toLowerCase();
+    const requestById = new Map(purchaseRequests.map((r) => [r.id, r]));
+    const paymentById = new Map(payments.map((p) => [p.id, p]));
+    const propertyById = new Map(properties.map((p) => [String(p.id), p]));
+
+    const ownedPurchases = purchases.filter(
+      (pur) =>
+        (uid && pur.user_id === uid) ||
+        (email && pur.buyer_email?.toLowerCase() === email)
+    );
+
+    const normalized = ownedPurchases.map((pur) => {
+      const prop = propertyById.get(String(pur.property_id)) || null;
+      const req = pur.purchase_request_id ? requestById.get(pur.purchase_request_id) : null;
+      const pay = pur.payment_id ? paymentById.get(pur.payment_id) : null;
+      return {
+        id: pur.id,
+        property_id: pur.property_id,
+        property: prop,
+        property_name: pur.property_name || prop?.name || 'Luxury Property',
+        property_location: pur.property_location || prop?.location || '-',
+        property_image: pur.property_image || prop?.image || null,
+        amount: pay?.amount ?? req?.offer_price ?? pur.amount ?? prop?.price ?? 0,
+        currency: pay?.currency || pur.currency || 'INR',
+        purchase_method:
+          pur.purchase_method === 'online_payment' || Boolean(pay)
+            ? 'Pay Online (Razorpay)'
+            : 'Request to Purchase',
+        raw_method: pur.purchase_method,
+        request_status: req?.status || pur.request_status || 'Not Required',
+        payment_status: pay?.status || pur.payment_status || 'Not Required',
+        purchase_status: pur.purchase_status || 'Pending',
+        transaction_id: pay?.gateway_payment_id || pay?.transaction_id || pur.transaction_id || null,
+        created_at: pur.created_at,
+        purchase_request_id: pur.purchase_request_id,
+        decision_notes: req?.decision_notes || null,
+        failure_reason: pay?.failure_reason || null,
+      };
+    });
+
+    // Fallback: include any request/payment not yet linked in purchases
+    const coveredReqIds = new Set(normalized.map((i) => i.purchase_request_id).filter(Boolean));
+    purchaseRequests
+      .filter((r) => !coveredReqIds.has(r.id) && ((uid && r.user_id === uid) || (email && r.buyer_email?.toLowerCase() === email)))
+      .forEach((req) => {
+        const prop = propertyById.get(String(req.property_id)) || null;
+        normalized.push({
+          id: `req-${req.id}`,
+          property_id: req.property_id,
+          property: prop,
+          property_name: req.property_name || prop?.name || 'Luxury Property',
+          property_location: req.property_location || prop?.location || '-',
+          property_image: prop?.image || null,
+          amount: req.offer_price || req.listed_price || prop?.price || 0,
+          currency: req.currency || 'INR',
+          purchase_method: 'Request to Purchase',
+          raw_method: 'request_to_purchase',
+          request_status: req.status,
+          payment_status: 'Not Required',
+          purchase_status: req.status,
+          transaction_id: null,
+          created_at: req.created_at,
+          purchase_request_id: req.id,
+          decision_notes: req.decision_notes || null,
+          failure_reason: null,
+        });
+      });
+
+    return normalized.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  }, [purchases, purchaseRequests, payments, properties, currentUser]);
+
+  const filteredMyPurchases = useMemo(() => {
+    if (purchaseFilter === 'All') return myPurchasesList;
+    if (purchaseFilter === 'Requests') return myPurchasesList.filter((i) => i.raw_method === 'request_to_purchase');
+    if (purchaseFilter === 'Online') return myPurchasesList.filter((i) => i.raw_method === 'online_payment' || i.payment_status !== 'Not Required');
+    if (purchaseFilter === 'Completed') {
+      return myPurchasesList.filter((i) =>
+        ['Payment Verified', 'Sale Finalized', 'Completed'].includes(i.purchase_status)
+      );
+    }
+    return myPurchasesList.filter((i) => i.purchase_status === purchaseFilter || i.payment_status === purchaseFilter);
+  }, [myPurchasesList, purchaseFilter]);
+
+  const handleCancelRequest = async (reqId) => {
+    if (!reqId || cancellingReqId) return;
+    if (!window.confirm('Cancel this pending purchase request?')) return;
+    setCancellingReqId(reqId);
+    try {
+      await cancelPurchaseRequest(reqId);
+    } finally {
+      setCancellingReqId(null);
+    }
+  };
+
   // Strictly filter: ONLY favourite properties linked to the logged-in buyer
   const myFavoriteProperties = useMemo(() => {
     return properties.filter((p) => favoriteIds.includes(p.id));
@@ -257,6 +377,7 @@ export const CustomerDashboard = () => {
 
   const tabs = [
     { id: 'browse', label: `Browse Properties (${availableProperties.length})`, icon: Search },
+    { id: 'purchases', label: `My Purchases (${myPurchasesList.length})`, icon: ShoppingBag },
     { id: 'bookings', label: `My Bookings (${myBookings.length})`, icon: Calendar },
     { id: 'favorites', label: `Saved Favourites (${myFavoriteProperties.length})`, icon: Heart },
     { id: 'profile', label: 'Buyer Profile', icon: User },
@@ -307,13 +428,79 @@ export const CustomerDashboard = () => {
             </div>
           </div>
 
-          <button
-            onClick={logout}
-            className="self-start sm:self-auto px-4 py-2.5 bg-rose-950/50 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex items-center gap-2.5 self-start sm:self-auto relative">
+            <button
+              type="button"
+              onClick={() => setShowNotifications((prev) => !prev)}
+              className="relative px-3.5 py-2.5 bg-[#081b15] hover:border-amber-400/50 border border-emerald-900/70 text-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer"
+              title="Notifications"
+            >
+              <Bell className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Alerts</span>
+              {unreadNotificationsCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-amber-400 text-slate-950">
+                  {unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={logout}
+              className="px-4 py-2.5 bg-rose-950/50 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+
+            {showNotifications && (
+              <div className="absolute right-0 top-13 w-80 sm:w-96 rounded-2xl bg-[#071611] border border-emerald-800/80 shadow-2xl z-50 overflow-hidden">
+                <div className="px-4 py-3 bg-[#040e0b] border-b border-emerald-900/60 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                    Purchase &amp; Payment Alerts
+                  </span>
+                  {unreadNotificationsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                      className="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>Mark all read</span>
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-emerald-950/70">
+                  {myNotifications.length === 0 ? (
+                    <p className="p-5 text-xs text-slate-400 text-center">
+                      No purchase or payment notifications yet.
+                    </p>
+                  ) : (
+                    myNotifications.slice(0, 12).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => !n.is_read && markNotificationRead(n.id)}
+                        className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
+                          n.is_read ? 'opacity-70 hover:bg-emerald-950/30' : 'bg-emerald-950/40 hover:bg-emerald-950/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white">{n.title}</span>
+                          {!n.is_read && (
+                            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{n.message}</p>
+                        <span className="text-[10px] text-slate-500 mt-1 block">
+                          {formatDate(n.created_at)}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -354,17 +541,19 @@ export const CustomerDashboard = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('bookings')}
+            onClick={() => setActiveTab('purchases')}
             className="text-left p-5 rounded-3xl luxury-card hover:border-amber-400/50 transition-all cursor-pointer"
           >
             <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3">
-              <CheckCircle2 className="w-5 h-5" />
+              <ShoppingBag className="w-5 h-5" />
             </div>
             <span className="text-[11px] uppercase font-bold tracking-wider text-slate-400 block">
-              Confirmed Visits
+              My Purchases
             </span>
-            <div className="text-3xl font-black text-amber-300 mt-1">{confirmedVisitsCount}</div>
-            <span className="text-xs text-emerald-400 mt-1 block">Approved appointments</span>
+            <div className="text-3xl font-black text-amber-300 mt-1">{myPurchasesList.length}</div>
+            <span className="text-xs text-emerald-400 mt-1 block">
+              Requests &amp; Razorpay orders ({confirmedVisitsCount} visits approved)
+            </span>
           </button>
 
           <button
@@ -548,22 +737,32 @@ export const CustomerDashboard = () => {
                         </div>
                       </div>
 
-                      <div className="px-5 pb-5 flex items-center gap-2.5">
+                      <div className="px-5 pb-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProperty(prop)}
+                            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Details</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBookingProperty(prop)}
+                            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-emerald-900/70 border border-emerald-800/60 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                            <span>Book Visit</span>
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => setSelectedProperty(prop)}
-                          className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          onClick={() => setPurchaseProperty(prop)}
+                          className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/15 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Details</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBookingProperty(prop)}
-                          className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <CalendarPlus className="w-3.5 h-3.5" />
-                          <span>Book Visit</span>
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>Buy Now</span>
                         </button>
                       </div>
                     </article>
@@ -574,7 +773,205 @@ export const CustomerDashboard = () => {
           </section>
         )}
 
-        {/* 3. TAB 2: My Bookings */}
+        {/* 3. TAB 2: My Purchases */}
+        {activeTab === 'purchases' && (
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">My Purchases &amp; Acquisition Requests</h2>
+                <p className="text-xs text-slate-400">
+                  Track your Purchase Requests, Razorpay Test Mode transactions, and receipts.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {['All', 'Requests', 'Online', 'Pending', 'Approved', 'Completed', 'Failed'].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setPurchaseFilter(status)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      purchaseFilter === status
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-[#081b15] text-slate-300 border border-emerald-900/60 hover:border-amber-400/40'
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredMyPurchases.length === 0 ? (
+              <div className="bg-[#071611] rounded-3xl p-12 text-center border border-emerald-900/60">
+                <ShoppingBag className="w-12 h-12 text-amber-400/40 mx-auto mb-3" />
+                <h3 className="text-base font-bold text-white">No purchases or requests found</h3>
+                <p className="text-xs text-slate-400 mt-1 mb-5">
+                  Select &ldquo;Buy Now&rdquo; on any available property to submit a purchase request or pay online.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('browse')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Browse Available Properties</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredMyPurchases.map((item) => {
+                  const thumb = getPrimaryPropertyImage(
+                    item.property || { image: item.property_image }
+                  );
+                  const broken = thumb && failedImages[`pur-${item.id}`] === thumb;
+                  const canPayApproved =
+                    item.property &&
+                    item.property.availability === 'Available' &&
+                    item.request_status === 'Approved' &&
+                    !['Verified', 'Completed', 'Captured', 'Authorized'].includes(item.payment_status);
+                  const canRetryFailed =
+                    item.property &&
+                    item.property.availability === 'Available' &&
+                    item.payment_status === 'Failed';
+
+                  return (
+                    <article
+                      key={item.id}
+                      className="rounded-2xl luxury-card p-5 flex flex-col lg:flex-row gap-5 justify-between"
+                    >
+                      <div className="flex flex-col sm:flex-row gap-4 flex-1 min-w-0">
+                        <div className="w-full sm:w-36 h-24 rounded-xl overflow-hidden bg-[#040d0a] border border-emerald-900/70 shrink-0">
+                          {thumb && !broken ? (
+                            <img
+                              src={thumb}
+                              alt={item.property_name}
+                              onError={() =>
+                                setFailedImages((prev) => ({
+                                  ...prev,
+                                  [`pur-${item.id}`]: thumb,
+                                }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                              <Building className="w-6 h-6 text-amber-400/50 mb-1" />
+                              <span className="text-[10px]">No Image</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-bold text-white truncate">
+                              {item.property_name}
+                            </h3>
+                            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 font-semibold">
+                              {item.purchase_method}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>{item.property_location}</span>
+                          </p>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
+                            <div>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold block">
+                                Price
+                              </span>
+                              <span className="font-extrabold text-amber-300">
+                                {formatCurrency(item.amount, item.currency)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold block">
+                                Request Status
+                              </span>
+                              <div className="mt-0.5">
+                                <StatusBadge status={item.request_status} className="text-[10px] py-0.5" />
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold block">
+                                Payment Status
+                              </span>
+                              <div className="mt-0.5">
+                                <StatusBadge status={item.payment_status} className="text-[10px] py-0.5" />
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase text-slate-500 font-bold block">
+                                Date
+                              </span>
+                              <span className="text-slate-300 font-medium">
+                                {formatDate(item.created_at)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400 pt-1">
+                            <span>
+                              Transaction ID:{' '}
+                              <span className="font-mono text-white">
+                                {item.transaction_id || '—'}
+                              </span>
+                            </span>
+                            {item.decision_notes && (
+                              <span className="text-emerald-300">
+                                Note: &ldquo;{item.decision_notes}&rdquo;
+                              </span>
+                            )}
+                            {item.failure_reason && (
+                              <span className="text-rose-300">
+                                Failure: {item.failure_reason}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-row lg:flex-col justify-end gap-2 shrink-0">
+                        {item.request_status === 'Pending' && item.purchase_request_id && (
+                          <button
+                            type="button"
+                            disabled={cancellingReqId === item.purchase_request_id}
+                            onClick={() => handleCancelRequest(item.purchase_request_id)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-200 border border-rose-500/30 text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>
+                              {cancellingReqId === item.purchase_request_id ? 'Cancelling...' : 'Cancel Request'}
+                            </span>
+                          </button>
+                        )}
+                        {(canPayApproved || canRetryFailed) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPurchaseProperty({
+                                property: item.property,
+                                initialMethod: 'online',
+                                purchaseRequestId: item.purchase_request_id || null,
+                              })
+                            }
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>{canRetryFailed ? 'Retry Online Payment' : 'Pay Online Now'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 4. TAB 3: My Bookings */}
         {activeTab === 'bookings' && (
           <section className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -808,21 +1205,33 @@ export const CustomerDashboard = () => {
                         </div>
                       </div>
 
-                      <div className="px-5 pb-5 flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProperty(prop)}
-                          className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
-                        >
-                          Details
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBookingProperty(prop)}
-                          className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
-                        >
-                          Book Visit
-                        </button>
+                      <div className="px-5 pb-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProperty(prop)}
+                            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                          >
+                            Details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBookingProperty(prop)}
+                            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-emerald-900/70 border border-emerald-800/60 text-emerald-300 text-xs font-bold cursor-pointer"
+                          >
+                            Book Visit
+                          </button>
+                        </div>
+                        {prop.availability === 'Available' && (
+                          <button
+                            type="button"
+                            onClick={() => setPurchaseProperty(prop)}
+                            className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                            <span>Buy Now</span>
+                          </button>
+                        )}
                       </div>
                     </article>
                   );

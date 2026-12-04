@@ -2,7 +2,7 @@
 import { useApp } from '../../context/AppContext';
 import { getSupabaseClient } from '../../services/supabaseClient';
 import { dataService } from '../../services/dataService';
-import { getPrimaryPropertyImage, resolvePropertyImageUrl } from '../../utils/propertyImages';
+import { getPrimaryPropertyImage, getPropertyImages, isKnownNonImagePageUrl, resolvePropertyImageUrl } from '../../utils/propertyImages';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge, TypeBadge } from '../common/Badge';
 import { GoogleMapLocationPicker } from './GoogleMapLocationPicker';
@@ -31,6 +31,8 @@ import {
   Phone,
   Mail,
   AlertTriangle,
+  ShoppingBag,
+  FileCheck2,
 } from 'lucide-react';
 
 const initialForm = {
@@ -46,6 +48,7 @@ const initialForm = {
   bathrooms: 1,
   area_sqft: '',
   image: '',
+  images: [],
   description: '',
 };
 
@@ -58,10 +61,13 @@ export const OwnerDashboard = () => {
     logout,
     properties = [],
     bookings = [],
+    purchaseRequests = [],
+    purchases = [],
     addProperty,
     updateProperty,
     deleteProperty,
     updateBookingStatus,
+    reviewPurchaseRequest,
     setCurrentUser,
     addToast,
   } = useApp();
@@ -70,6 +76,9 @@ export const OwnerDashboard = () => {
   const [propertySearch, setPropertySearch] = useState('');
   const [availabilityFilter, setAvailabilityFilter] = useState('All');
   const [bookingFilter, setBookingFilter] = useState('All');
+  const [purchaseReqFilter, setPurchaseReqFilter] = useState('All');
+  const [decisionNotesMap, setDecisionNotesMap] = useState({});
+  const [reviewingReqId, setReviewingReqId] = useState(null);
 
   // Full Add / Edit modal state
   const [showForm, setShowForm] = useState(false);
@@ -146,6 +155,52 @@ export const OwnerDashboard = () => {
     [myBookings]
   );
 
+  // Strict owner isolation: purchase requests & progress ONLY for this owner's properties
+  const myPurchaseRequests = useMemo(
+    () =>
+      purchaseRequests.filter(
+        (r) =>
+          propertyIds.has(String(r.property_id)) ||
+          (ownerId && String(r.owner_id) === String(ownerId))
+      ),
+    [purchaseRequests, propertyIds, ownerId]
+  );
+
+  const filteredPurchaseRequests = useMemo(() => {
+    if (purchaseReqFilter === 'All') return myPurchaseRequests;
+    return myPurchaseRequests.filter((r) => r.status === purchaseReqFilter);
+  }, [myPurchaseRequests, purchaseReqFilter]);
+
+  const purchaseProgressByRequestId = useMemo(() => {
+    const map = new Map();
+    purchases
+      .filter((pur) => propertyIds.has(String(pur.property_id)))
+      .forEach((pur) => {
+        if (pur.purchase_request_id) map.set(pur.purchase_request_id, pur);
+      });
+    return map;
+  }, [purchases, propertyIds]);
+
+  const myDirectPurchases = useMemo(
+    () =>
+      purchases.filter(
+        (pur) =>
+          propertyIds.has(String(pur.property_id)) &&
+          !pur.purchase_request_id
+      ),
+    [purchases, propertyIds]
+  );
+
+  const handleReviewPurchaseRequest = async (reqId, status) => {
+    if (!reqId || reviewingReqId) return;
+    setReviewingReqId(reqId);
+    try {
+      await reviewPurchaseRequest(reqId, status, decisionNotesMap[reqId] || '');
+    } finally {
+      setReviewingReqId(null);
+    }
+  };
+
   const updateForm = (field, value) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
@@ -160,6 +215,7 @@ export const OwnerDashboard = () => {
     if (String(property.owner_id) !== String(ownerId)) return;
     setEditingId(property.id);
     setFormError('');
+    const existingGallery = getPropertyImages(property);
     setForm({
       name: property.name || property.title || '',
       location: property.location || '',
@@ -172,7 +228,8 @@ export const OwnerDashboard = () => {
       bedrooms: property.bedrooms ?? 0,
       bathrooms: property.bathrooms ?? 1,
       area_sqft: property.area_sqft ?? '',
-      image: property.image || property.image_url || '',
+      image: property.image || property.image_url || existingGallery[0] || '',
+      images: existingGallery,
       description: property.description || '',
     });
     setShowForm(true);
@@ -189,18 +246,31 @@ export const OwnerDashboard = () => {
   };
 
   const handleOwnerImageUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     setFormError('');
     setUploadingImage(true);
     try {
-      const uploadedUrl = await dataService.uploadPropertyImage(file);
+      const uploadedUrls = await dataService.uploadPropertyImages(files, {
+        propertyId: editingId || null,
+        ownerId,
+      });
       setPreviewFailedUrl(null);
-      updateForm('image', uploadedUrl);
+      setForm((prev) => {
+        const merged = Array.from(
+          new Set([...(Array.isArray(prev.images) ? prev.images : []), ...uploadedUrls])
+        );
+        const keepCurrentCover = prev.image && !isKnownNonImagePageUrl(prev.image);
+        return {
+          ...prev,
+          image: keepCurrentCover ? prev.image : uploadedUrls[0] || prev.image,
+          images: merged,
+        };
+      });
       addToast({
         type: 'success',
-        title: 'Image Uploaded',
-        message: 'Property image uploaded to Supabase Storage.',
+        title: 'Images Uploaded',
+        message: `${uploadedUrls.length} property photo(s) uploaded to Supabase Storage.`,
       });
     } catch (err) {
       const msg = err?.message || 'Could not upload property image.';
@@ -274,6 +344,16 @@ export const OwnerDashboard = () => {
       ? myProperties.find((p) => String(p.id) === String(editingId))
       : null;
 
+    const primaryImg = form.image.trim() || null;
+    const galleryList = Array.from(
+      new Set(
+        [
+          ...(primaryImg && !isKnownNonImagePageUrl(primaryImg) ? [primaryImg] : []),
+          ...(Array.isArray(form.images) ? form.images : []),
+        ].filter(Boolean)
+      )
+    );
+
     const payload = {
       name: form.name.trim(),
       location: form.location.trim(),
@@ -284,7 +364,8 @@ export const OwnerDashboard = () => {
       bedrooms: Math.max(0, Math.round(Number(form.bedrooms || 0))),
       bathrooms: Math.max(0, Math.round(Number(form.bathrooms || 1))),
       area_sqft: Math.max(0, Number(form.area_sqft || 1000)),
-      image: form.image.trim() || null,
+      image: primaryImg || galleryList[0] || null,
+      images: galleryList,
       description: form.description.trim(),
       amenities: existingEditingProperty?.amenities ?? [],
       featured: Boolean(existingEditingProperty?.featured),
@@ -433,6 +514,7 @@ export const OwnerDashboard = () => {
 
   const tabs = [
     { id: 'properties', label: `My Properties (${myProperties.length})`, icon: Home },
+    { id: 'purchases', label: `Purchase Requests (${myPurchaseRequests.length})`, icon: ShoppingBag },
     { id: 'bookings', label: `Booking Requests (${myBookings.length})`, icon: CalendarDays },
     { id: 'profile', label: 'My Profile', icon: User },
   ];
@@ -711,7 +793,201 @@ export const OwnerDashboard = () => {
           </section>
         )}
 
-        {/* TAB 2: BOOKING REQUESTS */}
+        {/* TAB 2: PURCHASE REQUESTS (Authorized Owner Scope Only) */}
+        {activeTab === 'purchases' && (
+          <section className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-white">Purchase Requests for My Properties</h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Review buyer offers and approve or reject purchase requests. Approving a request does not automatically mark your property as Sold.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {['All', 'Pending', 'Approved', 'Rejected', 'Completed'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setPurchaseReqFilter(st)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                      purchaseReqFilter === st
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredPurchaseRequests.length === 0 ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center">
+                <FileCheck2 size={40} className="mx-auto text-amber-400/50 mb-3" />
+                <h3 className="font-bold text-lg text-white">No purchase requests</h3>
+                <p className="text-slate-400 text-sm mt-1">
+                  Purchase requests submitted by buyers for your properties will appear here for review.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredPurchaseRequests.map((req) => {
+                  const prop = myProperties.find((p) => String(p.id) === String(req.property_id));
+                  const linkedPurchase = purchaseProgressByRequestId.get(req.id);
+                  const propImg = getPrimaryPropertyImage(prop);
+                  const isPending = req.status === 'Pending';
+
+                  return (
+                    <article
+                      key={req.id}
+                      className="rounded-2xl luxury-card p-5 flex flex-col lg:flex-row justify-between gap-5"
+                    >
+                      <div className="flex flex-col sm:flex-row gap-4 flex-1 min-w-0">
+                        <div className="w-full sm:w-32 h-24 rounded-xl overflow-hidden bg-[#040d0a] border border-emerald-900/70 shrink-0">
+                          {propImg ? (
+                            <img
+                              src={propImg}
+                              alt={req.property_name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-slate-500">
+                              <ImageOff size={22} className="text-amber-400/50" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="font-bold text-base text-white">
+                              {req.property_name || prop?.name}
+                            </h3>
+                            <StatusBadge status={req.status} />
+                            {linkedPurchase && (
+                              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
+                                Progress: {linkedPurchase.purchase_status}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                            <span className="flex items-center gap-1.5 font-semibold">
+                              <User size={14} className="text-amber-400" />
+                              {req.buyer_name}
+                            </span>
+                            <span className="flex items-center gap-1.5 text-slate-400">
+                              <Mail size={14} /> {req.buyer_email}
+                            </span>
+                            {req.buyer_phone && (
+                              <span className="flex items-center gap-1.5 text-slate-400">
+                                <Phone size={14} /> {req.buyer_phone}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-5 text-xs">
+                            <span className="text-slate-400">
+                              Listed:{' '}
+                              <strong className="text-white">
+                                {formatCurrency(req.listed_price, req.currency || 'INR')}
+                              </strong>
+                            </span>
+                            <span className="text-slate-400">
+                              Offer:{' '}
+                              <strong className="text-amber-300">
+                                {formatCurrency(req.offer_price || req.listed_price, req.currency || 'INR')}
+                              </strong>
+                            </span>
+                            <span className="text-slate-400">
+                              Financing: <strong className="text-emerald-300">{req.financing_type}</strong>
+                            </span>
+                            <span className="text-slate-500">{formatDate(req.created_at)}</span>
+                          </div>
+
+                          {req.buyer_notes && (
+                            <p className="text-slate-300 text-xs bg-[#040d0a] border border-emerald-900/60 rounded-xl p-3">
+                              &ldquo;{req.buyer_notes}&rdquo;
+                            </p>
+                          )}
+
+                          {req.decision_notes && (
+                            <p className="text-emerald-300 text-xs">
+                              Decision note: {req.decision_notes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {isPending && (
+                        <div className="flex flex-col gap-2.5 lg:w-72 shrink-0">
+                          <input
+                            type="text"
+                            value={decisionNotesMap[req.id] || ''}
+                            onChange={(e) =>
+                              setDecisionNotesMap((prev) => ({ ...prev, [req.id]: e.target.value }))
+                            }
+                            placeholder="Optional response note for buyer..."
+                            className="w-full px-3 py-2 rounded-xl bg-[#040d0a] border border-emerald-900/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={reviewingReqId === req.id}
+                              onClick={() => handleReviewPurchaseRequest(req.id, 'Approved')}
+                              className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <CheckCircle size={15} /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewingReqId === req.id}
+                              onClick={() => handleReviewPurchaseRequest(req.id, 'Rejected')}
+                              className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-500/30 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <XCircle size={15} /> Reject
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {myDirectPurchases.length > 0 && (
+              <div className="pt-4 border-t border-emerald-900/60 space-y-3">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400">
+                  Direct Online Purchase Progress
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {myDirectPurchases.map((pur) => (
+                    <div
+                      key={pur.id}
+                      className="rounded-2xl luxury-card p-4 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-white truncate">{pur.property_name}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Buyer: <span className="text-slate-200">{pur.buyer_name}</span> •{' '}
+                          {formatDate(pur.created_at)}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <StatusBadge status={pur.purchase_status} />
+                        <p className="text-xs font-extrabold text-amber-300 mt-1">
+                          {formatCurrency(pur.amount, pur.currency || 'INR')}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: BOOKING REQUESTS */}
         {activeTab === 'bookings' && (
           <section>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -914,7 +1190,7 @@ export const OwnerDashboard = () => {
                 ['name', 'Property Name *', 'text'],
                 ['location', 'City / Location *', 'text'],
                 ['address', 'Full Street Address *', 'text'],
-                ['price', 'Price (USD) *', 'number'],
+                ['price', 'Price (INR ₹) *', 'number'],
                 ['bedrooms', 'Bedrooms', 'number'],
                 ['bathrooms', 'Bathrooms', 'number'],
                 ['area_sqft', 'Area (sq.ft.)', 'number'],
@@ -970,11 +1246,12 @@ export const OwnerDashboard = () => {
                   <div className="flex-1 w-full space-y-2.5">
                     <div>
                       <span className="text-[11px] font-semibold text-slate-300 block mb-1">
-                        Upload image from device (JPG, PNG, WebP up to 10MB)
+                        Upload property photos (JPG, PNG, WebP up to 10MB each)
                       </span>
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
+                        multiple
                         disabled={uploadingImage}
                         onChange={handleOwnerImageUpload}
                         className="block w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer disabled:opacity-60"
@@ -994,7 +1271,40 @@ export const OwnerDashboard = () => {
                         placeholder="https://example.com/property.jpg"
                         className="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
                       />
+                      {isKnownNonImagePageUrl(form.image) && (
+                        <p className="text-[11px] text-amber-300 mt-1">
+                          This URL points to a web viewer page instead of a direct image file. Upload a photo above.
+                        </p>
+                      )}
                     </div>
+                    {Array.isArray(form.images) && form.images.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {form.images.map((imgUrl, idx) => (
+                          <div
+                            key={`${imgUrl}-${idx}`}
+                            className="relative w-12 h-10 rounded-lg overflow-hidden border border-emerald-800 bg-[#071611]"
+                          >
+                            <img src={imgUrl} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => {
+                                  const nextImages = (prev.images || []).filter((u) => u !== imgUrl);
+                                  return {
+                                    ...prev,
+                                    image: prev.image === imgUrl ? nextImages[0] || '' : prev.image,
+                                    images: nextImages,
+                                  };
+                                })
+                              }
+                              className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/80 text-rose-300 hover:text-white cursor-pointer"
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

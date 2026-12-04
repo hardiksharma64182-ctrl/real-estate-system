@@ -2,6 +2,36 @@ import { getSupabaseConfig } from '../services/supabaseClient';
 
 const STORAGE_BUCKET = 'property-images';
 
+const KNOWN_NON_IMAGE_HOSTS = [
+  'images.google.com',
+  'www.google.com',
+  'google.com',
+];
+
+/**
+ * Returns true if the URL is known to be a web viewer/search page rather than a direct image file.
+ */
+export const isKnownNonImagePageUrl = (rawValue) => {
+  if (!rawValue || typeof rawValue !== 'string') return false;
+  const trimmed = rawValue.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (KNOWN_NON_IMAGE_HOSTS.includes(host)) return true;
+    // Viewer links without an image file extension on kommodo.ai/i/* or drive.google.com/file/*
+    if (host.endsWith('kommodo.ai') && /^\/i\/[^/.]+$/i.test(parsed.pathname)) {
+      return true;
+    }
+    if (host === 'drive.google.com' && parsed.pathname.includes('/file/')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Resolves a single raw image value (full URL, Supabase Storage path, or signed path)
  * into a browser-loadable URL, or returns null when empty/invalid.
@@ -25,6 +55,9 @@ export const resolvePropertyImageUrl = (rawValue) => {
   }
 
   if (/^https?:\/\//i.test(trimmed)) {
+    if (isKnownNonImagePageUrl(trimmed)) {
+      return null;
+    }
     try {
       const parsed = new URL(trimmed);
       // Normalize Supabase storage authenticated/signed paths into public URL if targeting property-images

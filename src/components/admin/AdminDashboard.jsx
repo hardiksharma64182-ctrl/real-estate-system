@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { getSupabaseClient } from '../../services/supabaseClient';
 import { dataService } from '../../services/dataService';
 import { AdminSidebar } from './AdminSidebar';
+import { AdminPurchaseManagement } from './AdminPurchaseManagement';
 import { PropertiesPage } from '../properties/PropertiesPage';
 import { OwnersPage } from '../owners/OwnersPage';
 import { CustomersPage } from '../customers/CustomersPage';
@@ -236,11 +237,26 @@ export const AdminDashboard = () => {
     );
   }
 
+  if (adminSection === 'purchases') {
+    return (
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[#060f0c]">
+        <AdminSidebar activeSection={adminSection} onSelectSection={setAdminSection} />
+        <div className="flex-1 overflow-x-hidden">
+          <AdminPurchaseManagement />
+        </div>
+      </div>
+    );
+  }
+
   // ===================== PAYMENTS & REPORTS =====================
   if (adminSection === 'payments') {
-    const verifiedPayments = payments.filter((p) => p.status === 'Completed' && !p.is_demo);
+    const verifiedPayments = payments.filter(
+      (p) => ['Verified', 'Completed'].includes(p.status) && !p.is_demo
+    );
     const demoPayments = payments.filter((p) => p.is_demo || p.status === 'Demo_Completed');
-    const pendingOrFailed = payments.filter((p) => p.status === 'Pending' || p.status === 'Failed');
+    const pendingOrFailed = payments.filter((p) =>
+      ['Pending', 'Authorized', 'Failed', 'Expired', 'Refund_Required'].includes(p.status)
+    );
 
     const verifiedRevenue = verifiedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     const demoVolume = demoPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -403,7 +419,7 @@ export const AdminDashboard = () => {
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {['All', 'Completed', 'Demo_Completed', 'Pending', 'Failed', 'Refunded'].map((st) => (
+                {['All', 'Verified', 'Completed', 'Pending', 'Authorized', 'Failed', 'Expired', 'Refund_Required', 'Refund_Pending', 'Refunded', 'Demo_Completed'].map((st) => (
                   <button
                     key={st}
                     onClick={() => setPaymentStatusFilter(st)}
@@ -458,12 +474,16 @@ export const AdminDashboard = () => {
                           <div className="text-[11px] text-slate-400">{p.customer_email}</div>
                         </td>
                         <td className="px-4 py-3.5 font-extrabold text-amber-300">
-                          {formatCurrency(p.amount)}
+                          {formatCurrency(p.amount, p.currency || 'INR')}
                         </td>
                         <td className="px-4 py-3.5">
                           {p.is_demo || p.status === 'Demo_Completed' ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">
                               Demo
+                            </span>
+                          ) : p.payment_environment === 'test' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                              Razorpay Test
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">

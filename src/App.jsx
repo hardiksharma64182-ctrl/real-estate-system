@@ -9,6 +9,7 @@ import { AuthModal } from './components/auth/AuthModal';
 import { SupabaseSettingsModal } from './components/common/SupabaseSettingsModal';
 import { MyBookingsModal } from './components/bookings/MyBookingsModal';
 import { BookingModal } from './components/bookings/BookingModal';
+import { BuyNowModal } from './components/purchases/BuyNowModal';
 
 import { HomePage } from './components/home/HomePage';
 import { PropertiesPage } from './components/properties/PropertiesPage';
@@ -124,6 +125,7 @@ const AppRoutes = () => {
       </main>
 
       <BookingModal />
+      <BuyNowModal />
       <AuthModal />
       <SupabaseSettingsModal />
       <MyBookingsModal />

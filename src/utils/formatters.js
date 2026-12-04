@@ -1,10 +1,14 @@
-export const formatCurrency = (amount) => {
-  if (amount === null || amount === undefined || isNaN(amount)) return '$0';
-  return new Intl.NumberFormat('en-US', {
+export const formatCurrency = (amount, currency = 'INR') => {
+  const num = Number(amount);
+  const normalizedCurrency = String(currency || 'INR').toUpperCase() === 'USD' ? 'USD' : 'INR';
+  if (amount === null || amount === undefined || Number.isNaN(num)) {
+    return normalizedCurrency === 'INR' ? '₹0' : '$0';
+  }
+  return new Intl.NumberFormat(normalizedCurrency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency: normalizedCurrency,
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(num);
 };
 
 export const formatNumber = (num) => {
@@ -49,9 +53,27 @@ export const getStatusBadgeColor = (status) => {
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'rejected':
     case 'cancelled':
+    case 'failed':
+    case 'expired':
       return 'bg-rose-50 text-rose-700 border-rose-200';
+    case 'refund_required':
+    case 'conflict - refund required':
+      return 'bg-orange-50 text-orange-700 border-orange-200';
     case 'completed':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+    case 'verified':
+    case 'captured':
+    case 'payment verified':
+    case 'sale finalized':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'payment pending':
+    case 'authorized':
+    case 'refund_pending':
+      return 'bg-sky-50 text-sky-700 border-sky-200';
+    case 'refunded':
+      return 'bg-purple-50 text-purple-700 border-purple-200';
+    case 'not required':
+    case 'demo_completed':
+      return 'bg-slate-100 text-slate-700 border-slate-200';
     default:
       return 'bg-slate-100 text-slate-700 border-slate-200';
   }
