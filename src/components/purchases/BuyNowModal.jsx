@@ -25,18 +25,40 @@ const loadRazorpayCheckoutScript = () => {
       resolve(true);
       return;
     }
-    const existing = document.querySelector('script[data-razorpay-checkout="true"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(true));
-      existing.addEventListener('error', () => reject(new Error('Could not load Razorpay Checkout SDK.')));
+
+    let script = document.querySelector('script[data-razorpay-checkout="true"]');
+    if (script && script.dataset.loadFailed === 'true') {
+      script.remove();
+      script = null;
+    }
+
+    const timeoutId = setTimeout(() => {
+      reject(new Error('Razorpay Checkout SDK timed out while loading. Please retry.'));
+    }, 15000);
+
+    const handleSuccess = () => {
+      clearTimeout(timeoutId);
+      resolve(true);
+    };
+
+    const handleFailure = () => {
+      clearTimeout(timeoutId);
+      if (script) script.dataset.loadFailed = 'true';
+      reject(new Error('Failed to load Razorpay Checkout SDK. Check network connection.'));
+    };
+
+    if (script) {
+      script.addEventListener('load', handleSuccess, { once: true });
+      script.addEventListener('error', handleFailure, { once: true });
       return;
     }
-    const script = document.createElement('script');
+
+    script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.dataset.razorpayCheckout = 'true';
-    script.onload = () => resolve(true);
-    script.onerror = () => reject(new Error('Failed to load Razorpay Checkout SDK. Check network connection.'));
+    script.addEventListener('load', handleSuccess, { once: true });
+    script.addEventListener('error', handleFailure, { once: true });
     document.body.appendChild(script);
   });
 };
@@ -171,6 +193,11 @@ const BuyNowModalContent = ({
       return;
     }
 
+    if (!Number.isFinite(Number(targetProperty.price)) || Number(targetProperty.price) < 1) {
+      setError('This listing does not have a valid INR price (>= ₹1) configured for online payment.');
+      return;
+    }
+
     if (completedPurchase) {
       setError('You have already completed payment for this property.');
       return;
@@ -255,11 +282,13 @@ const BuyNowModalContent = ({
               setError(verifyRes?.error || verifyRes?.message || 'Payment verification failed on server.');
             }
           } catch (verifyErr) {
+            await refreshData().catch(() => {});
+            const conflictPayload = verifyErr?.payload;
             setPaymentStage('failed');
             setError(verifyErr?.message || 'Server signature verification failed.');
             addToast({
-              type: 'error',
-              title: 'Verification Failed',
+              type: conflictPayload?.conflict ? 'warning' : 'error',
+              title: conflictPayload?.conflict ? 'Concurrent Conflict — Refund Recorded' : 'Verification Failed',
               message: verifyErr?.message || 'Could not verify payment signature.',
             });
           } finally {
@@ -314,6 +343,17 @@ const BuyNowModalContent = ({
 
       rzp.open();
     } catch (err) {
+      if (createdOrder?.orderId && !verificationStarted) {
+        try {
+          await dataService.verifyRazorpayPayment({
+            action: 'dismissed',
+            razorpay_order_id: createdOrder.orderId,
+          });
+          await refreshData().catch(() => {});
+        } catch {
+          // ignore cleanup failure if order could not open
+        }
+      }
       setPaymentStage('failed');
       setError(err?.message || 'Unable to start Razorpay online payment.');
       setSubmitting(false);
@@ -633,8 +673,12 @@ const BuyNowModalContent = ({
                   onClick={handlePayOnline}
                   disabled={
                     submitting ||
+                    paymentStage === 'pending' ||
+                    paymentStage === 'checkout_open' ||
                     Boolean(completedPurchase) ||
-                    targetProperty.availability !== 'Available'
+                    targetProperty.availability !== 'Available' ||
+                    !Number.isFinite(Number(targetProperty.price)) ||
+                    Number(targetProperty.price) < 1
                   }
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-500 hover:brightness-105 text-slate-950 font-extrabold text-xs shadow-lg cursor-pointer disabled:opacity-50"
                 >

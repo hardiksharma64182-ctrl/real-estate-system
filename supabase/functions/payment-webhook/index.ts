@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
 
   try {
     const rawBody = await req.text();
-    if (!rawBody || rawBody.length > MAX_WEBHOOK_BYTES) {
+    if (!rawBody || new TextEncoder().encode(rawBody).length > MAX_WEBHOOK_BYTES) {
       return jsonResponse({ error: 'Missing or oversized webhook body.' }, 400, headers);
     }
 
@@ -42,14 +42,23 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Invalid webhook signature.' }, 401, headers);
     }
 
-    const eventPayload = JSON.parse(rawBody);
-    const eventName = String(eventPayload?.event || '').trim();
-    const paymentEntity = eventPayload?.payload?.payment?.entity || null;
-    const refundEntity = eventPayload?.payload?.refund?.entity || null;
+    let eventPayload: Record<string, unknown>;
+    try {
+      eventPayload = JSON.parse(rawBody) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ error: 'Malformed JSON webhook payload.' }, 400, headers);
+    }
 
-    const orderId = String(
-      paymentEntity?.order_id || eventPayload?.payload?.order?.entity?.id || ''
-    ).trim();
+    const eventName = String(eventPayload?.event || '').trim();
+    const payloadObj = (eventPayload?.payload as Record<string, unknown> | undefined) || {};
+    const paymentEntity = ((payloadObj?.payment as Record<string, unknown> | undefined)?.entity ||
+      null) as Record<string, unknown> | null;
+    const orderEntity = ((payloadObj?.order as Record<string, unknown> | undefined)?.entity ||
+      null) as Record<string, unknown> | null;
+    const refundEntity = ((payloadObj?.refund as Record<string, unknown> | undefined)?.entity ||
+      null) as Record<string, unknown> | null;
+
+    const orderId = String(paymentEntity?.order_id || orderEntity?.id || '').trim();
     const paymentId = String(paymentEntity?.id || refundEntity?.payment_id || '').trim();
     const headerEventId = (req.headers.get('x-razorpay-event-id') || '').trim();
     const syntheticEventId = `${eventName}:${paymentId || orderId}:${refundEntity?.id || eventPayload?.created_at || '0'}`;
@@ -81,25 +90,47 @@ Deno.serve(async (req) => {
       return jsonResponse({ received: true, duplicate: true }, 200, headers);
     }
 
+    const releaseDedupLockOnError = async () => {
+      await serviceClient
+        .from('payment_webhook_events')
+        .delete()
+        .eq('event_id', dedupEventId);
+    };
+
     if (eventName === 'payment.captured' || eventName === 'order.paid') {
-      if (!orderId) {
-        return jsonResponse({ received: true, ignored: 'No order_id present' }, 200, headers);
+      if (!orderId || !paymentId) {
+        return jsonResponse({ received: true, ignored: 'Missing order_id or payment_id' }, 200, headers);
       }
 
-      const { data: row } = await serviceClient
+      if (paymentEntity?.status && String(paymentEntity.status).toLowerCase() !== 'captured') {
+        return jsonResponse(
+          { received: true, ignored: `Payment status is ${String(paymentEntity.status)}` },
+          200,
+          headers
+        );
+      }
+
+      const { data: row, error: rowErr } = await serviceClient
         .from('payments')
         .select('id, amount, amount_paise, currency')
         .eq('gateway_order_id', orderId)
         .maybeSingle();
 
+      if (rowErr) {
+        await releaseDedupLockOnError();
+        return jsonResponse({ error: 'Failed looking up payment order.' }, 500, headers);
+      }
+
       if (!row) {
         return jsonResponse({ received: true, ignored: 'Order not tracked in Luxe Estate' }, 200, headers);
       }
 
+      const reportedAmountPaise = paymentEntity?.amount ?? orderEntity?.amount_paid;
+      const reportedCurrency = paymentEntity?.currency ?? orderEntity?.currency;
       if (
-        paymentEntity &&
-        (String(paymentEntity.currency || '').toUpperCase() !== 'INR' ||
-          Number(paymentEntity.amount) !== Number(row.amount_paise))
+        reportedAmountPaise !== undefined &&
+        (String(reportedCurrency || '').toUpperCase() !== 'INR' ||
+          Number(reportedAmountPaise) !== Number(row.amount_paise))
       ) {
         return jsonResponse({ error: 'Amount/currency mismatch on webhook.' }, 400, headers);
       }
@@ -125,6 +156,7 @@ Deno.serve(async (req) => {
 
       if (rpcErr) {
         console.error('Webhook finalize RPC error:', rpcErr);
+        await releaseDedupLockOnError();
         return jsonResponse({ error: 'Failed saving verified webhook state.' }, 500, headers);
       }
 
@@ -153,15 +185,23 @@ Deno.serve(async (req) => {
 
     if (eventName === 'payment.failed') {
       if (!orderId) return jsonResponse({ received: true }, 200, headers);
-      const failMsg = paymentEntity?.error_description || 'Razorpay reported payment failure.';
+      const failMsg = String(
+        paymentEntity?.error_description || 'Razorpay reported payment failure.'
+      ).slice(0, 500);
 
-      await serviceClient.rpc('mark_razorpay_payment_failed', {
+      const { error: failErr } = await serviceClient.rpc('mark_razorpay_payment_failed', {
         p_order_id: orderId,
         p_payment_id: paymentId || null,
         p_failure_reason: failMsg,
         p_notify_buyer: true,
         p_webhook_event_id: dedupEventId,
       });
+
+      if (failErr) {
+        console.error('Webhook mark_razorpay_payment_failed RPC error:', failErr);
+        await releaseDedupLockOnError();
+        return jsonResponse({ error: 'Failed recording webhook payment failure.' }, 500, headers);
+      }
 
       return jsonResponse({ received: true, event: eventName }, 200, headers);
     }
@@ -173,7 +213,7 @@ Deno.serve(async (req) => {
 
       const refundAmountInr = refundEntity?.amount ? Number(refundEntity.amount) / 100 : null;
 
-      await serviceClient.rpc('record_razorpay_refund', {
+      const { error: refErr } = await serviceClient.rpc('record_razorpay_refund', {
         p_payment_id: targetPayId,
         p_refund_id: refundId,
         p_refund_amount: refundAmountInr,
@@ -182,6 +222,12 @@ Deno.serve(async (req) => {
         p_is_processed: eventName === 'refund.processed',
         p_webhook_event_id: dedupEventId,
       });
+
+      if (refErr) {
+        console.error('Webhook record_razorpay_refund RPC error:', refErr);
+        await releaseDedupLockOnError();
+        return jsonResponse({ error: 'Failed recording webhook refund state.' }, 500, headers);
+      }
 
       return jsonResponse({ received: true, event: eventName }, 200, headers);
     }

@@ -824,15 +824,26 @@ export const CustomerDashboard = () => {
                     item.property || { image: item.property_image }
                   );
                   const broken = thumb && failedImages[`pur-${item.id}`] === thumb;
+                  const isClosedOrSettled = [
+                    'Payment Verified',
+                    'Sale Finalized',
+                    'Completed',
+                    'Conflict - Refund Required',
+                    'Refunded',
+                  ].includes(item.purchase_status);
                   const canPayApproved =
                     item.property &&
                     item.property.availability === 'Available' &&
                     item.request_status === 'Approved' &&
-                    !['Verified', 'Completed', 'Captured', 'Authorized'].includes(item.payment_status);
+                    !isClosedOrSettled &&
+                    !['Verified', 'Completed', 'Captured', 'Authorized', 'Refund_Required', 'Refund_Pending', 'Refunded'].includes(
+                      item.payment_status
+                    );
                   const canRetryFailed =
                     item.property &&
                     item.property.availability === 'Available' &&
-                    item.payment_status === 'Failed';
+                    !isClosedOrSettled &&
+                    ['Failed', 'Expired'].includes(item.payment_status);
 
                   return (
                     <article

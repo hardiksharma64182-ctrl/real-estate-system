@@ -9,6 +9,7 @@ import {
   getRazorpayCredentials,
   getSupabaseClients,
   jsonResponse,
+  parseJsonBodyWithLimit,
   razorpayBasicAuthHeader,
 } from '../_shared/razorpay.ts';
 
@@ -26,11 +27,13 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
   }
-  if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
-    return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
-  }
 
   try {
+    const parsedBody = await parseJsonBodyWithLimit(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return jsonResponse({ error: parsedBody.error }, parsedBody.status, headers);
+    }
+
     const { authClient, serviceClient } = getSupabaseClients();
     const caller = await authenticateRequest(req, authClient, serviceClient);
     if (!caller) {
@@ -45,7 +48,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = parsedBody.data;
     const propertyId = String(body?.propertyId || '').trim();
     const purchaseRequestId = body?.purchaseRequestId ? String(body.purchaseRequestId).trim() : null;
 
@@ -151,6 +154,7 @@ Deno.serve(async (req) => {
             environment,
           },
         }),
+        signal: AbortSignal.timeout(15000),
       });
       rzpOk = rzpResponse.ok;
       rzpData = (await rzpResponse.json().catch(() => ({}))) as Record<string, unknown>;
@@ -174,7 +178,7 @@ Deno.serve(async (req) => {
     const nowIso = new Date().toISOString();
 
     // 3. Attach gateway_order_id to the reserved Pending record
-    await serviceClient
+    const { error: payUpdErr } = await serviceClient
       .from('payments')
       .update({
         gateway_order_id: rzpOrderId,
@@ -188,10 +192,23 @@ Deno.serve(async (req) => {
       })
       .eq('id', paymentRecordId);
 
-    await serviceClient
+    if (payUpdErr) {
+      console.error('Failed linking gateway_order_id to payment reservation:', payUpdErr);
+      await serviceClient.rpc('release_payment_reservation', {
+        p_payment_record_id: paymentRecordId,
+        p_reason: 'Failed persisting Razorpay order reference locally.',
+      });
+      return jsonResponse({ error: 'Could not persist Razorpay order reference. Please retry.' }, 500, headers);
+    }
+
+    const { error: purUpdErr } = await serviceClient
       .from('purchases')
       .update({ transaction_id: rzpOrderId, updated_at: nowIso })
       .eq('id', purchaseId);
+
+    if (purUpdErr) {
+      console.error('Failed linking transaction_id to purchase record:', purUpdErr);
+    }
 
     return jsonResponse(
       {

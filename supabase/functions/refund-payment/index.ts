@@ -7,6 +7,7 @@ import {
   getRazorpayCredentials,
   getSupabaseClients,
   jsonResponse,
+  parseJsonBodyWithLimit,
   razorpayBasicAuthHeader,
 } from '../_shared/razorpay.ts';
 
@@ -23,11 +24,13 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
   }
-  if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
-    return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
-  }
 
   try {
+    const parsedBody = await parseJsonBodyWithLimit(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return jsonResponse({ error: parsedBody.error }, parsedBody.status, headers);
+    }
+
     const { authClient, serviceClient } = getSupabaseClients();
     const caller = await authenticateRequest(req, authClient, serviceClient);
     if (!caller) {
@@ -38,9 +41,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Only Administrators may process payment refunds.' }, 403, headers);
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = parsedBody.data;
     const paymentId = String(body?.paymentId || '').trim();
-    const reason = String(body?.reason || 'Refund initiated by Administrator').trim();
+    const reason = String(body?.reason || 'Refund initiated by Administrator').trim().slice(0, 500);
 
     if (!paymentId) {
       return jsonResponse({ error: 'paymentId is required.' }, 400, headers);
@@ -83,6 +86,13 @@ Deno.serve(async (req) => {
 
     const { keyId, keySecret } = getRazorpayCredentials();
     const refundPaise = Number(paymentRow.amount_paise) || Math.round(Number(paymentRow.amount) * 100);
+    if (!Number.isInteger(refundPaise) || refundPaise <= 0) {
+      return jsonResponse(
+        { error: 'Invalid stored payment amount; cannot process Razorpay refund.' },
+        400,
+        headers
+      );
+    }
 
     const rzpRes = await fetch(
       `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentRow.gateway_payment_id)}/refund`,
@@ -100,6 +110,7 @@ Deno.serve(async (req) => {
             refunded_by: caller.user.id,
           },
         }),
+        signal: AbortSignal.timeout(15000),
       }
     );
 

@@ -1013,21 +1013,30 @@ export const dataService = {
     });
 
     if (error) {
-      // Unwrap JSON error body from Edge Function if present
+      // Unwrap JSON error body from Edge Function if present and preserve structured conflict metadata
       let detail = error.message || `Edge Function "${functionName}" failed.`;
+      let errBody = null;
       if (error.context && typeof error.context.json === 'function') {
         try {
-          const errBody = await error.context.json();
+          errBody = await error.context.json();
           if (errBody?.error) detail = errBody.error;
+          else if (errBody?.message) detail = errBody.message;
         } catch {
           // ignore parse failure
         }
       }
-      throw new Error(detail);
+      const wrapped = new Error(detail);
+      wrapped.status = error.context?.status;
+      if (errBody && typeof errBody === 'object') {
+        wrapped.payload = errBody;
+      }
+      throw wrapped;
     }
 
     if (data?.error) {
-      throw new Error(data.error);
+      const wrapped = new Error(data.error);
+      wrapped.payload = data;
+      throw wrapped;
     }
 
     return data;

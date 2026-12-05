@@ -12,6 +12,7 @@ import {
   getSupabaseClients,
   issueControlledConflictRefund,
   jsonResponse,
+  parseJsonBodyWithLimit,
   razorpayBasicAuthHeader,
   verifyRazorpayOrderSignature,
 } from '../_shared/razorpay.ts';
@@ -29,11 +30,13 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
   }
-  if (Number(req.headers.get('content-length') || '0') > MAX_BODY_BYTES) {
-    return jsonResponse({ error: 'Request payload too large.' }, 413, headers);
-  }
 
   try {
+    const parsedBody = await parseJsonBodyWithLimit(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return jsonResponse({ error: parsedBody.error }, parsedBody.status, headers);
+    }
+
     const { authClient, serviceClient } = getSupabaseClients();
     const caller = await authenticateRequest(req, authClient, serviceClient);
     if (!caller) {
@@ -44,17 +47,17 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Only Buyers can verify buyer checkout payments.' }, 403, headers);
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = parsedBody.data;
     const action = String(body?.action || 'verify').trim().toLowerCase();
     const orderId = String(body?.razorpay_order_id || '').trim();
     const paymentId = String(body?.razorpay_payment_id || '').trim();
     const signature = String(body?.razorpay_signature || '').trim();
     const failureReason = String(
       body?.failure_reason || 'Payment failed or was cancelled at checkout.'
-    ).trim();
+    ).trim().slice(0, 500);
 
-    if (!orderId) {
-      return jsonResponse({ error: 'razorpay_order_id is required.' }, 400, headers);
+    if (!orderId || orderId.length > 80) {
+      return jsonResponse({ error: 'A valid razorpay_order_id is required.' }, 400, headers);
     }
 
     const { data: paymentRow, error: lookupErr } = await serviceClient
@@ -73,14 +76,24 @@ Deno.serve(async (req) => {
     }
 
     if (['Verified', 'Completed', 'Refunded', 'Refund_Pending', 'Refund_Required'].includes(paymentRow.status)) {
+      const isConflict = paymentRow.status === 'Refund_Required' || Boolean(paymentRow.conflict_detected);
       return jsonResponse(
         {
           verified: ['Verified', 'Completed'].includes(paymentRow.status),
           alreadyProcessed: true,
-          conflict: paymentRow.status === 'Refund_Required' || Boolean(paymentRow.conflict_detected),
+          conflict: isConflict,
+          requiresRefund: paymentRow.status === 'Refund_Required',
+          refundId: paymentRow.refund_id || null,
           status: paymentRow.status,
           transactionId: paymentRow.gateway_payment_id || paymentRow.transaction_id,
           payment: paymentRow,
+          ...(paymentRow.status === 'Refund_Required'
+            ? {
+                error:
+                  paymentRow.conflict_reason ||
+                  'Another buyer secured this property first. Your payment is queued for controlled refund.',
+              }
+            : {}),
         },
         paymentRow.status === 'Refund_Required' ? 409 : 200,
         headers
@@ -140,6 +153,7 @@ Deno.serve(async (req) => {
         headers: {
           Authorization: razorpayBasicAuthHeader(keyId, keySecret),
         },
+        signal: AbortSignal.timeout(15000),
       }
     );
     const rzpPayment = await rzpPayRes.json().catch(() => ({}));
@@ -171,6 +185,59 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Handle edge case where buyer completed checkout right after reservation Expired/Failed
+    if (['Failed', 'Expired'].includes(paymentRow.status)) {
+      const rzpState = String(rzpPayment.status || '').toLowerCase();
+      if (['captured', 'authorized'].includes(rzpState)) {
+        const refundRes = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: razorpayBasicAuthHeader(keyId, keySecret),
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              amount: Number(paymentRow.amount_paise),
+              notes: {
+                luxe_payment_id: paymentRow.id,
+                expired_reservation_refund: 'true',
+                reason: `Checkout reservation was already ${paymentRow.status}`,
+              },
+            }),
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        const refundBody = await refundRes.json().catch(() => ({}));
+        const refundInitiated = Boolean(refundRes.ok && refundBody?.id);
+        return jsonResponse(
+          {
+            verified: false,
+            conflict: true,
+            requiresRefund: true,
+            refundInitiated,
+            refundId: refundBody?.id || null,
+            status: paymentRow.status,
+            error: refundInitiated
+              ? `Your checkout reservation expired before capture, so an automatic refund (${refundBody.id}) was initiated.`
+              : `Your checkout reservation expired before verification. Contact support with Payment ID ${paymentId} for refund assistance.`,
+          },
+          409,
+          headers
+        );
+      }
+
+      return jsonResponse(
+        {
+          verified: false,
+          status: paymentRow.status,
+          error: `This checkout session is already ${paymentRow.status}. Please initiate a new payment attempt.`,
+        },
+        409,
+        headers
+      );
+    }
+
     let finalRzpStatus = String(rzpPayment.status || '').toLowerCase();
 
     if (finalRzpStatus === 'authorized') {
@@ -186,6 +253,7 @@ Deno.serve(async (req) => {
             amount: Number(paymentRow.amount_paise),
             currency: 'INR',
           }),
+          signal: AbortSignal.timeout(15000),
         }
       );
       const capData = await capRes.json().catch(() => ({}));
@@ -196,7 +264,7 @@ Deno.serve(async (req) => {
 
     if (finalRzpStatus !== 'captured') {
       if (finalRzpStatus === 'created' || finalRzpStatus === 'authorized') {
-        await serviceClient
+        const { error: authUpdErr } = await serviceClient
           .from('payments')
           .update({
             status: finalRzpStatus === 'authorized' ? 'Authorized' : 'Pending',
@@ -205,6 +273,10 @@ Deno.serve(async (req) => {
           })
           .eq('id', paymentRow.id)
           .eq('status', 'Pending');
+
+        if (authUpdErr) {
+          console.error('Failed updating Authorized/Pending payment state:', authUpdErr);
+        }
 
         return jsonResponse(
           {

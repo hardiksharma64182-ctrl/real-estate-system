@@ -71,6 +71,32 @@ export function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+export async function parseJsonBodyWithLimit(
+  req: Request,
+  maxBytes: number
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  const declaredLen = Number(req.headers.get('content-length') || '0');
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    return { ok: false, status: 413, error: 'Request payload too large.' };
+  }
+  const raw = await req.text();
+  if (new TextEncoder().encode(raw).length > maxBytes) {
+    return { ok: false, status: 413, error: 'Request payload too large.' };
+  }
+  if (!raw.trim()) {
+    return { ok: true, data: {} };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'JSON object payload is required.' };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON request body.' };
+  }
+}
+
 export function getSupabaseClients() {
   const supabaseUrl = (Deno.env.get('SUPABASE_URL') || '').trim();
   const anonKey =
@@ -254,6 +280,7 @@ export async function issueControlledConflictRefund({
             reason: reason.slice(0, 200),
           },
         }),
+        signal: AbortSignal.timeout(15000),
       }
     );
     const data = await res.json().catch(() => ({}));
@@ -265,7 +292,7 @@ export async function issueControlledConflictRefund({
       };
     }
 
-    const { data: rpcRes } = await serviceClient.rpc('record_razorpay_refund', {
+    const { data: rpcRes, error: rpcErr } = await serviceClient.rpc('record_razorpay_refund', {
       p_payment_id: paymentRecordId,
       p_refund_id: data.id,
       p_refund_amount: amountInr,
@@ -274,6 +301,16 @@ export async function issueControlledConflictRefund({
       p_is_processed: data.status === 'processed',
       p_webhook_event_id: webhookEventId,
     });
+
+    if (rpcErr) {
+      console.error('record_razorpay_refund conflict sync error:', rpcErr);
+      return {
+        refundInitiated: true,
+        refundId: data.id,
+        status: data.status === 'processed' ? 'Refunded' : 'Refund_Pending',
+        error: `Refund ${data.id} initiated at Razorpay, but local ledger sync failed: ${rpcErr.message}`,
+      };
+    }
 
     return {
       refundInitiated: true,
