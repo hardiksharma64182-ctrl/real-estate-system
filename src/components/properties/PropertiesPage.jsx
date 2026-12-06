@@ -141,6 +141,10 @@ export const PropertiesPage = () => {
   };
 
   const isAdmin = currentUser?.role === 'admin';
+  const isOwner = currentUser?.role === 'owner' && Boolean(currentUser?.owner_id);
+  const canAddProperty = isAdmin || isOwner;
+  const canManageProperty = (prop) =>
+    isAdmin || (isOwner && String(prop?.owner_id) === String(currentUser?.owner_id));
 
   return (
     <div className="min-h-screen bg-[#060f0c] text-white py-10 sm:py-14">
@@ -159,7 +163,7 @@ export const PropertiesPage = () => {
             </p>
           </div>
 
-          {isAdmin && (
+          {canAddProperty && (
             <button
               onClick={handleOpenAddModal}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 font-extrabold text-sm shadow-lg transition-all cursor-pointer"
@@ -434,7 +438,7 @@ export const PropertiesPage = () => {
                             >
                               <Calendar className="w-4 h-4" />
                             </button>
-                            {isAdmin && (
+                            {canManageProperty(prop) && (
                               <>
                                 <button
                                   onClick={() => handleOpenEditModal(prop)}

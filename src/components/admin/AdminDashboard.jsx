@@ -5,6 +5,7 @@ import { dataService } from '../../services/dataService';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminPurchaseManagement } from './AdminPurchaseManagement';
 import { PropertiesPage } from '../properties/PropertiesPage';
+import { PropertyFormModal } from '../properties/PropertyFormModal';
 import { OwnersPage } from '../owners/OwnersPage';
 import { CustomersPage } from '../customers/CustomersPage';
 import { BookingsPage } from '../bookings/BookingsPage';
@@ -63,6 +64,7 @@ export const AdminDashboard = () => {
   const [profiles, setProfiles] = useState([]);
   const [settingsOwners, setSettingsOwners] = useState([]);
   const [profilesLoading, setProfilesLoading] = useState(false);
+  const [addPropertyModalOpen, setAddPropertyModalOpen] = useState(false);
   const [profilesError, setProfilesError] = useState('');
   const [userSearch, setUserSearch] = useState('');
   const [linkingProfileId, setLinkingProfileId] = useState(null);
@@ -925,10 +927,17 @@ export const AdminDashboard = () => {
               <RefreshCw className={`w-4 h-4 text-amber-400 ${profilesLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={() => setAdminSection('properties')}
+              onClick={() => setAddPropertyModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 text-slate-950 text-xs font-extrabold shadow-lg transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
+              <span>Add Property</span>
+            </button>
+            <button
+              onClick={() => setAdminSection('properties')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-800 bg-[#081b15] hover:border-amber-400/50 text-slate-200 text-xs font-bold transition-all cursor-pointer"
+            >
+              <Building className="w-4 h-4 text-amber-400" />
               <span>Manage Properties</span>
             </button>
           </div>
@@ -1406,6 +1415,11 @@ export const AdminDashboard = () => {
           </div>
         </div>
       </div>
+
+      <PropertyFormModal
+        isOpen={addPropertyModalOpen}
+        onClose={() => setAddPropertyModalOpen(false)}
+      />
     </div>
   );
 };

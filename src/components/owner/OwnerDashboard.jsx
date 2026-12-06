@@ -5,7 +5,7 @@ import { dataService } from '../../services/dataService';
 import { getPrimaryPropertyImage, getPropertyImages, isKnownNonImagePageUrl, resolvePropertyImageUrl } from '../../utils/propertyImages';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge, TypeBadge } from '../common/Badge';
-import { GoogleMapLocationPicker } from './GoogleMapLocationPicker';
+import { OpenStreetMapLocationPicker } from './OpenStreetMapLocationPicker';
 import {
   Home,
   Plus,
@@ -1309,7 +1309,7 @@ export const OwnerDashboard = () => {
                 </div>
               </div>
 
-              <GoogleMapLocationPicker
+              <OpenStreetMapLocationPicker
                 latitude={form.latitude}
                 longitude={form.longitude}
                 address={form.address}

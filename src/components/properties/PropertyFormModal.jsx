@@ -2,6 +2,7 @@
 import { useApp } from '../../context/AppContext';
 import { dataService } from '../../services/dataService';
 import { getPropertyImages, isKnownNonImagePageUrl, resolvePropertyImageUrl } from '../../utils/propertyImages';
+import { OpenStreetMapLocationPicker } from '../owner/OpenStreetMapLocationPicker';
 import { X, Image, ImageOff, IndianRupee, Home, Maximize2, User, Trash2 } from 'lucide-react';
 
 export const PropertyFormModal = ({
@@ -9,14 +10,18 @@ export const PropertyFormModal = ({
   onClose,
   initialData = null,
 }) => {
-  const { addProperty, updateProperty, owners } = useApp();
+  const { addProperty, updateProperty, owners, currentUser } = useApp();
 
   const isEditing = Boolean(initialData?.id);
+  const isOwnerUser = currentUser?.role === 'owner';
+  const lockedOwnerId = isOwnerUser ? currentUser?.owner_id || '' : '';
 
   const [formData, setFormData] = useState({
     name: '',
     location: '',
     address: '',
+    latitude: '',
+    longitude: '',
     price: '',
     type: 'Villa',
     bedrooms: 4,
@@ -42,6 +47,8 @@ export const PropertyFormModal = ({
         name: initialData.name || '',
         location: initialData.location || '',
         address: initialData.address || '',
+        latitude: initialData.latitude ?? '',
+        longitude: initialData.longitude ?? '',
         price: initialData.price ?? '',
         type: initialData.type || 'Villa',
         bedrooms: initialData.bedrooms ?? 0,
@@ -62,6 +69,8 @@ export const PropertyFormModal = ({
         name: '',
         location: '',
         address: '',
+        latitude: '',
+        longitude: '',
         price: '',
         type: 'Villa',
         bedrooms: 4,
@@ -69,7 +78,7 @@ export const PropertyFormModal = ({
         area_sqft: 4500,
         availability: 'Available',
         featured: false,
-        owner_id: owners[0]?.id || '',
+        owner_id: isOwnerUser ? lockedOwnerId : owners[0]?.id || '',
         image: '',
         images: [],
         description: '',
@@ -77,7 +86,7 @@ export const PropertyFormModal = ({
       });
     }
     setError('');
-  }, [initialData, owners, isOpen]);
+  }, [initialData, owners, isOpen, isOwnerUser, lockedOwnerId]);
 
   if (!isOpen) return null;
 
@@ -90,7 +99,7 @@ export const PropertyFormModal = ({
       setUploadingImage(true);
       const uploadedUrls = await dataService.uploadPropertyImages(files, {
         propertyId: initialData?.id || null,
-        ownerId: formData.owner_id || null,
+        ownerId: (isOwnerUser ? lockedOwnerId : formData.owner_id) || null,
       });
       setPreviewFailedUrl(null);
       setFormData((prev) => {
@@ -121,6 +130,16 @@ export const PropertyFormModal = ({
     });
   };
 
+  const handleMapLocationSelect = (updates) => {
+    setFormData((prev) => ({
+      ...prev,
+      ...(updates.latitude !== undefined ? { latitude: updates.latitude } : {}),
+      ...(updates.longitude !== undefined ? { longitude: updates.longitude } : {}),
+      ...(updates.location !== undefined ? { location: updates.location } : {}),
+      ...(updates.address !== undefined ? { address: updates.address } : {}),
+    }));
+  };
+
   const resolvedPreviewUrl = resolvePropertyImageUrl(formData.image);
   const showPreview = Boolean(resolvedPreviewUrl && previewFailedUrl !== resolvedPreviewUrl);
 
@@ -129,6 +148,28 @@ export const PropertyFormModal = ({
     if (!formData.name || !formData.location || !formData.price) {
       setError('Property name, location, and price are required.');
       return;
+    }
+
+    const hasLat = formData.latitude !== '' && formData.latitude !== null && formData.latitude !== undefined;
+    const hasLng = formData.longitude !== '' && formData.longitude !== null && formData.longitude !== undefined;
+    if (hasLat !== hasLng) {
+      setError('Please provide both Latitude and Longitude, or clear both coordinate fields.');
+      return;
+    }
+    if (hasLat && hasLng) {
+      const latNum = Number(formData.latitude);
+      const lngNum = Number(formData.longitude);
+      if (
+        !Number.isFinite(latNum) ||
+        !Number.isFinite(lngNum) ||
+        latNum < -90 ||
+        latNum > 90 ||
+        lngNum < -180 ||
+        lngNum > 180
+      ) {
+        setError('Latitude must be between -90 and 90, and Longitude between -180 and 180.');
+        return;
+      }
     }
 
     setError('');
@@ -147,14 +188,16 @@ export const PropertyFormModal = ({
         name: formData.name.trim(),
         location: formData.location.trim(),
         address: formData.address.trim(),
+        latitude: hasLat ? Number(formData.latitude) : null,
+        longitude: hasLng ? Number(formData.longitude) : null,
         price: Number(formData.price),
         type: formData.type,
         bedrooms: Number(formData.bedrooms),
         bathrooms: Number(formData.bathrooms),
         area_sqft: Number(formData.area_sqft),
         availability: formData.availability,
-        featured: Boolean(formData.featured),
-        owner_id: formData.owner_id ? formData.owner_id : null,
+        featured: isOwnerUser ? Boolean(initialData?.featured) : Boolean(formData.featured),
+        owner_id: isOwnerUser ? lockedOwnerId : formData.owner_id ? formData.owner_id : null,
         image: primaryImg || galleryList[0] || null,
         images: galleryList,
         description: formData.description.trim(),
@@ -165,8 +208,6 @@ export const PropertyFormModal = ({
       };
 
       if (isEditing) {
-        if (initialData.latitude !== undefined) payload.latitude = initialData.latitude;
-        if (initialData.longitude !== undefined) payload.longitude = initialData.longitude;
         await updateProperty(initialData.id, payload);
       } else {
         await addProperty(payload);
@@ -284,7 +325,18 @@ export const PropertyFormModal = ({
             </div>
           </div>
 
-          {/* Section 2: Specifications */}
+          {/* Section 2: Interactive Location Map */}
+          <div className="border-t border-emerald-900/60 pt-5">
+            <OpenStreetMapLocationPicker
+              latitude={formData.latitude}
+              longitude={formData.longitude}
+              address={formData.address}
+              location={formData.location}
+              onSelectLocation={handleMapLocationSelect}
+            />
+          </div>
+
+          {/* Section 3: Specifications */}
           <div className="border-t border-emerald-900/60 pt-5">
             <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
               <Maximize2 className="w-3.5 h-3.5" />
@@ -341,27 +393,29 @@ export const PropertyFormModal = ({
           </div>
 
           {/* Section 3: Owner Link */}
-          <div className="border-t border-emerald-900/60 pt-5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5" />
-              Verified Ownership
-            </h4>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Owner</label>
-              <select
-                value={formData.owner_id}
-                onChange={(e) => setFormData({ ...formData, owner_id: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
-              >
-                <option value="">Select Property Owner</option>
-                {owners.map((owner) => (
-                  <option key={owner.id} value={owner.id}>
-                    {owner.name} {owner.email ? `(${owner.email})` : ''}
-                  </option>
-                ))}
-              </select>
+          {!isOwnerUser && (
+            <div className="border-t border-emerald-900/60 pt-5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5" />
+                Verified Ownership
+              </h4>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Property Owner</label>
+                <select
+                  value={formData.owner_id}
+                  onChange={(e) => setFormData({ ...formData, owner_id: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#040e0b] border border-emerald-900/80 text-sm text-white focus:outline-none focus:border-amber-400"
+                >
+                  <option value="">Select Property Owner</option>
+                  {owners.map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {owner.name} {owner.email ? `(${owner.email})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Section 4: Media */}
           <div className="border-t border-emerald-900/60 pt-5">
@@ -490,18 +544,20 @@ export const PropertyFormModal = ({
                 />
               </div>
 
-              <div className="flex items-center gap-2.5 pt-1">
-                <input
-                  type="checkbox"
-                  id="featured-check"
-                  checked={formData.featured}
-                  onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
-                  className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
-                />
-                <label htmlFor="featured-check" className="text-xs font-bold text-slate-200 cursor-pointer">
-                  Mark as Featured Estate (highlighted on public showcase)
-                </label>
-              </div>
+              {!isOwnerUser && (
+                <div className="flex items-center gap-2.5 pt-1">
+                  <input
+                    type="checkbox"
+                    id="featured-check"
+                    checked={formData.featured}
+                    onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
+                    className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
+                  />
+                  <label htmlFor="featured-check" className="text-xs font-bold text-slate-200 cursor-pointer">
+                    Mark as Featured Estate (highlighted on public showcase)
+                  </label>
+                </div>
+              )}
             </div>
           </div>
 

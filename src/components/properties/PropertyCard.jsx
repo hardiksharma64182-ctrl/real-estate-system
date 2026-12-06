@@ -19,7 +19,8 @@ export const PropertyCard = ({
   const canManage =
     showAdminActions &&
     currentUser &&
-    currentUser.role === 'admin';
+    (currentUser.role === 'admin' ||
+      (currentUser.role === 'owner' && String(property.owner_id) === String(currentUser.owner_id)));
 
   return (
     <div className="group luxury-card rounded-3xl hover:border-amber-400/50 transition-all duration-300 flex flex-col overflow-hidden hover:-translate-y-1.5">
